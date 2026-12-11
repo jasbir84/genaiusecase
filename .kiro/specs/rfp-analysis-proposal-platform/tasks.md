@@ -94,7 +94,7 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - **Property 8: Summary items are complete and keep generated values**
     - **Validates: Requirements 4.3, 4.4, 4.5**
 
-- [ ] 6. Checkpoint: RFP analysis
+- [x] 6. Checkpoint: RFP analysis
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 7. Implement knowledge base ingestion
