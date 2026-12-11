@@ -17,7 +17,7 @@ from app.infrastructure.job_queue import CloudTasksJobQueue
 from app.infrastructure.oidc import GoogleOIDCTokenVerifier, InvalidTokenError
 from app.infrastructure.repositories import PostgresJobRepository
 from app.services.jobs import JobNotFound, JobService
-from app.services.parse_job import PlaceholderParseHandler
+from app.services.parse_job import build_parse_handler
 from app.services.projects import PARSE_JOB
 
 _bearer = HTTPBearer(auto_error=False)
@@ -68,7 +68,7 @@ def _s(app: FastAPI) -> Settings:
 def _build_job_service(settings: Settings) -> JobService:
     # Handlers are registered by the tasks that add job types (parse, ingest, batch generation).
     return JobService(PostgresJobRepository(settings.database_url), CloudTasksJobQueue(settings),
-                      {PARSE_JOB: PlaceholderParseHandler()})
+                      {PARSE_JOB: build_parse_handler(settings)})
 
 
 class _Lazy:

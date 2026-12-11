@@ -3,6 +3,7 @@
 ``Postgres*`` classes use psycopg and run as the ``rfp_app`` role, which can only INSERT
 and SELECT on ``audit_log``. ``InMemory*`` classes are the test fakes.
 """
+import dataclasses
 import itertools
 from datetime import UTC, datetime
 from typing import Any
@@ -15,6 +16,7 @@ from psycopg.types.json import Jsonb
 from app.services.access_control import Role, User
 from app.services.audit import AuditEntry, AuditFilter, matches
 from app.services.projects import Project, ProjectFile
+from app.services.rfp_parser import Section
 
 
 class InMemoryUserRepository:
@@ -59,6 +61,28 @@ class InMemoryProjectRepository:
 
     def list_files(self, project_id: UUID) -> list[ProjectFile]:
         return [f for f in self._files if f.project_id == project_id]
+
+    def get_file(self, file_id: UUID) -> ProjectFile | None:
+        return next((f for f in self._files if f.id == file_id), None)
+
+    def set_parse_state(self, file_id, status, failure_reason, unreadable_pages=()) -> None:
+        self._files = [
+            dataclasses.replace(f, parse_status=status, failure_reason=failure_reason,
+                                unreadable_pages=tuple(unreadable_pages)) if f.id == file_id else f
+            for f in self._files
+        ]
+
+
+class InMemorySectionRepository:
+    def __init__(self) -> None:
+        self.by_file: dict[UUID, list[Section]] = {}
+        self.file_project: dict[UUID, UUID] = {}
+
+    def replace_for_file(self, file_id: UUID, sections: list[Section]) -> None:
+        self.by_file[file_id] = list(sections)
+
+    def list_for_file(self, file_id: UUID) -> list[Section]:
+        return sorted(self.by_file.get(file_id, []), key=lambda s: s.order)
 
 
 class InMemoryAuditRepository:
@@ -155,10 +179,59 @@ class PostgresProjectRepository:
         with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
             rows = conn.execute(
                 "SELECT id, project_id, name, storage_key, format, size_bytes, parse_status, "
-                "failure_reason FROM rfp_files WHERE project_id = %s ORDER BY name, id",
+                "failure_reason, unreadable_pages FROM rfp_files WHERE project_id = %s "
+                "ORDER BY name, id",
                 (project_id,),
             ).fetchall()
-        return [ProjectFile(**r) for r in rows]
+        return [_file(r) for r in rows]
+
+    def get_file(self, file_id: UUID) -> ProjectFile | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            row = conn.execute(
+                "SELECT id, project_id, name, storage_key, format, size_bytes, parse_status, "
+                "failure_reason, unreadable_pages FROM rfp_files WHERE id = %s", (file_id,),
+            ).fetchone()
+        return None if row is None else _file(row)
+
+    def set_parse_state(self, file_id, status, failure_reason, unreadable_pages=()) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute(
+                "UPDATE rfp_files SET parse_status = %s, failure_reason = %s, "
+                "unreadable_pages = %s WHERE id = %s",
+                (status, failure_reason, list(unreadable_pages), file_id),
+            )
+
+
+def _file(row: dict) -> ProjectFile:
+    return ProjectFile(**{**row, "unreadable_pages": tuple(row["unreadable_pages"] or ())})
+
+
+class PostgresSectionRepository:
+    def __init__(self, conninfo: str) -> None:
+        self.conninfo = conninfo
+
+    def replace_for_file(self, file_id: UUID, sections: list[Section]) -> None:
+        """Delete and insert in one transaction, so a re-run of the parse job leaves one outline.
+        ``sections`` are in pre-order, so a parent is always inserted before its children."""
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute("DELETE FROM sections WHERE file_id = %s", (file_id,))
+            with conn.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO sections (id, file_id, parent_id, title, text, page_or_sheet, "
+                    "sort_order) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                    [(s.id, file_id, s.parent_id, s.title, s.text, s.page_or_sheet, s.order)
+                     for s in sections],
+                )
+
+    def list_for_file(self, file_id: UUID) -> list[Section]:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute(
+                "SELECT s.id, s.file_id, s.parent_id, s.title, s.text, s.page_or_sheet, "
+                "s.sort_order AS \"order\", f.name AS source_file FROM sections s "
+                "JOIN rfp_files f ON f.id = s.file_id WHERE s.file_id = %s ORDER BY s.sort_order",
+                (file_id,),
+            ).fetchall()
+        return [Section(**r) for r in rows]
 
 
 class PostgresAuditRepository:

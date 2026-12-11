@@ -39,6 +39,7 @@ Settings come from environment variables (or `backend/.env`). Nothing is chosen 
 | `LLM_MODEL_ID`, `EMBEDDING_MODEL_ID`, `EMBEDDING_DIMENSIONS` | Vertex AI models; dimension must match `vector(768)` in the schema | `gemini-2.5-flash`, `text-embedding-005`, `768` |
 | `DATABASE_URL` or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL connection | local `rfp_app` |
 | `GCS_RFP_BUCKET`, `GCS_KMS_KEY_NAME` | Bucket for original RFP files; optional KMS key pinned on each write (the bucket already defaults to the CMEK) | placeholder, unset |
+| `DOCAI_LOCATION`, `DOCAI_LAYOUT_PROCESSOR_ID`, `DOCAI_OCR_PROCESSOR_ID` | Document AI multi-region and the Layout Parser and OCR processors used for PDFs | `eu`, placeholders |
 | `PROVIDER_MAX_ATTEMPTS`, `PROVIDER_BACKOFF_BASE_SECONDS` | Retry for rate-limit and timeout errors | `3`, `1.0` |
 
 ## Infrastructure

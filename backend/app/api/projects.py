@@ -45,12 +45,14 @@ class FileOut(BaseModel):
     parse_status: str
     failure_reason: str | None
     parse_job_id: UUID | None = None
+    unreadable_pages: list[int] = []
 
     @classmethod
     def of(cls, f: ProjectFile) -> "FileOut":
         return cls(id=f.id, name=f.name, format=f.format, size_bytes=f.size_bytes,
                    parse_status=f.parse_status, failure_reason=f.failure_reason,
-                   parse_job_id=f.parse_job_id)
+                   parse_job_id=f.parse_job_id,
+                   unreadable_pages=list(f.unreadable_pages))
 
 
 def get_project_service(request: Request) -> ProjectService:
@@ -86,6 +88,49 @@ def list_files(project_id: UUID, _: Member, service: Service):
     except ProjectNotFound:
         raise _not_found() from None
     return [FileOut.of(f) for f in service.repo.list_files(project_id)]
+
+
+class SectionOut(BaseModel):
+    id: UUID
+    title: str
+    page_or_sheet: str
+    order: int
+    source_file: str
+    children: list["SectionOut"] = []
+
+
+class FileOutlineOut(BaseModel):
+    file_id: UUID
+    name: str
+    parse_status: str
+    failure_reason: str | None
+    unreadable_pages: list[int]
+    sections: list[SectionOut]
+
+
+def _tree(sections) -> list[SectionOut]:
+    nodes = {s.id: SectionOut(id=s.id, title=s.title, page_or_sheet=s.page_or_sheet, order=s.order,
+                              source_file=s.source_file) for s in sections}
+    roots = []
+    for s in sorted(sections, key=lambda s: s.order):
+        (nodes[s.parent_id].children if s.parent_id in nodes else roots).append(nodes[s.id])
+    return roots
+
+
+@router.get("/projects/{project_id}/outline", response_model=list[FileOutlineOut])
+def get_outline(project_id: UUID, request: Request, _: Member, service: Service):
+    """Section outline of every file in the project, with each file's parse status (2.5, 2.6)."""
+    try:
+        service.get(project_id)
+    except ProjectNotFound:
+        raise _not_found() from None
+    sections = request.app.state.section_repository
+    return [
+        FileOutlineOut(file_id=f.id, name=f.name, parse_status=f.parse_status,
+                       failure_reason=f.failure_reason, unreadable_pages=list(f.unreadable_pages),
+                       sections=_tree(sections.list_for_file(f.id)))
+        for f in service.repo.list_files(project_id)
+    ]
 
 
 @router.post("/projects/{project_id}/files", response_model=FileOut, status_code=202,

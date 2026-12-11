@@ -23,7 +23,7 @@ FILE_UPLOADED = "RFP_FILE_UPLOADED"
 FILE_REJECTED = "RFP_FILE_FAILED"
 
 PARSE_JOB = "parse"
-PENDING, FAILED = "PENDING", "FAILED"
+PENDING, PARSING, PARSED, FAILED = "PENDING", "PARSING", "PARSED", "FAILED"
 
 
 @dataclass(frozen=True)
@@ -46,6 +46,7 @@ class ProjectFile:
     parse_status: str
     failure_reason: str | None
     parse_job_id: UUID | None = None
+    unreadable_pages: tuple[int, ...] = ()
 
 
 class ProjectRepository(Protocol):
@@ -56,6 +57,9 @@ class ProjectRepository(Protocol):
     def remove_member(self, project_id: UUID, user_id: UUID) -> bool: ...
     def add_file(self, file: ProjectFile) -> ProjectFile: ...
     def list_files(self, project_id: UUID) -> list[ProjectFile]: ...
+    def get_file(self, file_id: UUID) -> ProjectFile | None: ...
+    def set_parse_state(self, file_id: UUID, status: str, failure_reason: str | None,
+                        unreadable_pages: tuple[int, ...] = ()) -> None: ...
 
 
 class ProjectNotFound(Exception):

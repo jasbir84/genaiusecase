@@ -24,7 +24,6 @@ from app.main import create_app
 from app.services.access_control import Role, User
 from app.services.audit import ACCESS_DENIED, AuditService
 from app.services.jobs import InMemoryJobRepository, JobService, JobStatus
-from app.services.parse_job import PlaceholderParseHandler
 from app.services.projects import PARSE_JOB, ProjectService
 from app.services.uploads import (
     MAX_UPLOAD_BYTES,
@@ -35,6 +34,16 @@ from app.services.uploads import (
     UnsupportedFormat,
     validate_upload,
 )
+
+class NoopParseHandler:
+    """Parsing has its own tests (test_rfp_parsing.py); these tests only need the job to exist."""
+
+    def total(self, payload):
+        return 1
+
+    def process_item(self, index, payload):
+        pass
+
 
 PDF = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
 
@@ -68,7 +77,7 @@ class Env:
         self.audit = AuditService(self.audit_repo)
         self.queue = FakeJobQueue()
         self.jobs = JobService(InMemoryJobRepository(), self.queue,
-                               {PARSE_JOB: PlaceholderParseHandler()})
+                               {PARSE_JOB: NoopParseHandler()})
         self.store = InMemoryObjectStore()
         app = create_app()
         app.state.audit_service = self.audit
@@ -170,15 +179,6 @@ def test_upload_stores_file_and_enqueues_parse_job():
     assert job.type == PARSE_JOB and str(job.project_id) == pid
     assert str(job.id) == body["parse_job_id"]
     assert [f["id"] for f in env.files(pid)] == [body["id"]]
-
-
-def test_parse_job_fails_visibly_until_task_4():
-    env = Env()
-    pid = env.project()
-    env.upload(pid, "rfp.pdf", PDF)
-    env.queue.drain(env.jobs.run)
-    (job,) = env.jobs.repo.jobs.values()
-    assert job.status == JobStatus.FAILED and "not implemented" in job.error
 
 
 def test_docx_and_xlsx_are_detected_by_content_not_name():

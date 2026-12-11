@@ -7,11 +7,12 @@ from app.infrastructure.repositories import (
     PostgresAuditRepository,
     PostgresJobRepository,
     PostgresProjectRepository,
+    PostgresSectionRepository,
     PostgresUserRepository,
 )
 from app.infrastructure.job_queue import CloudTasksJobQueue
 from app.infrastructure.object_store import build_object_store
-from app.services.parse_job import PlaceholderParseHandler
+from app.services.parse_job import build_parse_handler
 from app.services.projects import PARSE_JOB, ProjectService
 from app.services.audit import AuditService
 from app.services.jobs import JobService
@@ -31,11 +32,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.user_repository = _Lazy(lambda: PostgresUserRepository(_s(app).database_url))
     app.state.project_repository = _Lazy(lambda: PostgresProjectRepository(_s(app).database_url))
+    app.state.section_repository = _Lazy(lambda: PostgresSectionRepository(_s(app).database_url))
     app.state.job_service = _Lazy(
         lambda: JobService(
             PostgresJobRepository(_s(app).database_url),
             CloudTasksJobQueue(_s(app)),
-            {PARSE_JOB: PlaceholderParseHandler()},
+            {PARSE_JOB: build_parse_handler(_s(app))},
         )
     )
     app.state.object_store = _Lazy(lambda: build_object_store(_s(app)))

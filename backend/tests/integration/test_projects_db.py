@@ -40,3 +40,32 @@ def test_projects_members_and_files_in_postgres():
     repo.add_file(ProjectFile(uuid4(), a.id, "y.pdf", "", "PDF", 3, "FAILED", "corrupted"))
     assert [x.name for x in repo.list_files(a.id)] == ["x.pdf", "y.pdf"]
     assert repo.list_files(b.id) == []
+
+
+def test_parse_state_and_sections_in_postgres():
+    from app.infrastructure.repositories import PostgresSectionRepository
+    from app.services.rfp_parser import Section
+
+    apply_migrations(URL)
+    uid = uuid4()
+    with psycopg.connect(URL) as conn:
+        conn.execute(
+            "INSERT INTO users (id, email, name, role) VALUES (%s, %s, 'u', 'CONSULTANT')",
+            (uid, f"{uid}@example.com"),
+        )
+    repo = PostgresProjectRepository(URL)
+    project = repo.create_project("A", "Acme", uid)
+    f = ProjectFile(uuid4(), project.id, "x.pdf", "k", "PDF", 3, "PENDING", None)
+    repo.add_file(f)
+    repo.set_parse_state(f.id, "PARSED", None, (2, 5))
+    got = repo.get_file(f.id)
+    assert got.parse_status == "PARSED" and got.unreadable_pages == (2, 5)
+    assert repo.list_files(project.id)[0].unreadable_pages == (2, 5)
+    assert repo.get_file(uuid4()) is None
+    sections = PostgresSectionRepository(URL)
+    parent, child = uuid4(), uuid4()
+    first = [Section(parent, f.id, None, "A", "text", "Page 1", 0, "x.pdf"),
+             Section(child, f.id, parent, "B", "", "Page 2", 1, "x.pdf")]
+    sections.replace_for_file(f.id, first)
+    sections.replace_for_file(f.id, first)  # a re-run replaces, never duplicates
+    assert sections.list_for_file(f.id) == first

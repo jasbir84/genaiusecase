@@ -55,15 +55,15 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - **Property 1: Upload validation accepts exactly the allowed files**
     - **Validates: Requirements 1.3, 1.4**
 
-- [ ] 4. Implement RFP parsing
-  - [ ] 4.1 Implement format handlers and OCR fallback
+- [x] 4. Implement RFP parsing
+  - [x] 4.1 Implement format handlers and OCR fallback
     - Add a Document AI handler for PDF (layout and OCR) and DOCX and XLSX handlers that extract text, headings, lists, and tables
     - Record unreadable pages instead of failing the whole file
     - _Requirements: 2.1, 2.4_
-  - [ ] 4.2 Implement the section outline builder and the parse job
+  - [x] 4.2 Implement the section outline builder and the parse job
     - Build the `Section` tree with source file and page or sheet location, store it, expose job status and the outline endpoint
     - _Requirements: 2.2, 2.3, 2.5, 2.6_
-  - [ ]* 4.3 Write property test for outline order and locations
+  - [x]* 4.3 Write property test for outline order and locations
     - **Property 3: Parsed outline preserves order and records locations**
     - **Validates: Requirements 2.2, 2.3**
 
