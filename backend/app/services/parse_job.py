@@ -6,6 +6,7 @@ file, so a repeated delivery or a resume after a crash leaves one outline (handl
 idempotent, see jobs.py). A failure marks the file FAILED with the reason, then re-raises so the job
 is FAILED too and can be resumed.
 """
+from collections.abc import Callable
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -23,8 +24,12 @@ class SectionRepository(Protocol):
 
 class RfpParseHandler:
     def __init__(self, files: ProjectRepository, store: ObjectStore, parser: RFPParser,
-                 sections: SectionRepository) -> None:
+                 sections: SectionRepository,
+                 on_parsed: Callable[[dict[str, Any]], None] | None = None) -> None:
         self.files, self.store, self.parser, self.sections = files, store, parser, sections
+        # Called with the job payload once the file is PARSED. Extraction (3.1) hooks in here.
+        # If it raises, the parse job fails and a resume parses again (idempotent) and retries it.
+        self.on_parsed = on_parsed
 
     def total(self, payload: dict[str, Any]) -> int:
         return 1
@@ -45,6 +50,8 @@ class RfpParseHandler:
             self.files.set_parse_state(file_id, FAILED, f"Parsing failed: {type(exc).__name__}")
             raise
         self.files.set_parse_state(file_id, PARSED, None, tuple(doc.unreadable_pages))
+        if self.on_parsed is not None:
+            self.on_parsed(payload)
 
 
 def build_parse_handler(settings: Settings) -> RfpParseHandler:

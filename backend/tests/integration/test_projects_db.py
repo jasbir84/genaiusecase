@@ -69,3 +69,44 @@ def test_parse_state_and_sections_in_postgres():
     sections.replace_for_file(f.id, first)
     sections.replace_for_file(f.id, first)  # a re-run replaces, never duplicates
     assert sections.list_for_file(f.id) == first
+def test_requirements_and_summary_in_postgres():
+    from app.infrastructure.repositories import (
+        PostgresRequirementRepository, PostgresSectionRepository, PostgresSummaryRepository,
+    )
+    from app.services.requirements import Requirement, RequirementType
+    from app.services.rfp_parser import Section
+    from app.services.summary import SummaryItem
+    apply_migrations(URL)
+    uid = uuid4()
+    with psycopg.connect(URL) as conn:
+        conn.execute("INSERT INTO users (id, email, name, role) VALUES (%s, %s, 'u', 'CONSULTANT')",
+                     (uid, f"{uid}@example.com"))
+    projects = PostgresProjectRepository(URL)
+    project = projects.create_project("A", "Acme", uid)
+    f = ProjectFile(uuid4(), project.id, "x.pdf", "k", "PDF", 3, "PARSED", None)
+    projects.add_file(f)
+    sec = Section(uuid4(), f.id, None, "A", "text", "Page 1", 0, "x.pdf")
+    sections = PostgresSectionRepository(URL)
+    sections.replace_for_file(f.id, [sec])
+    sections.set_extraction_failed(sec.id, True)
+    assert sections.list_for_file(f.id)[0].extraction_failed is True
+    repo = PostgresRequirementRepository(URL)
+    a = Requirement(uuid4(), project.id, sec.id, "a", RequirementType.FUNCTIONAL, True,
+                    {"start": 0, "end": 1})
+    b = Requirement(uuid4(), project.id, None, "b", RequirementType.COMMERCIAL, False,
+                    user_edited=True)
+    repo.save_changes([a, b], [], [])
+    repo.save_changes([], [Requirement(**{**a.__dict__, "text": "a2", "user_edited": True})], [b.id])
+    got = repo.list_for_project(project.id)
+    assert [(r.text, r.user_edited, r.source_span) for r in got] == [("a2", True, {"start": 0, "end": 1})]
+    assert repo.get(a.id).type is RequirementType.FUNCTIONAL and repo.get(b.id) is None
+    summaries = PostgresSummaryRepository(URL)
+    summaries.save_generated([SummaryItem(project.id, "scope", "NOT_FOUND"),
+                              SummaryItem(project.id, "objective", "x", None, sec.id)])
+    assert summaries.set_edited(project.id, "objective", "mine").edited_value == "mine"
+    assert summaries.set_edited(project.id, "nope", "x") is None
+    summaries.save_generated([SummaryItem(project.id, "objective", "new", None, None)])
+    item = next(i for i in summaries.list_for_project(project.id) if i.key == "objective")
+    assert (item.generated_value, item.edited_value, item.source_section_id) == ("x", "mine", sec.id)
+    summaries.save_generated([SummaryItem(project.id, "scope", "s", None, sec.id)])
+    assert next(i for i in summaries.list_for_project(project.id) if i.key == "scope").generated_value == "s"

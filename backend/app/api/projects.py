@@ -96,6 +96,7 @@ class SectionOut(BaseModel):
     page_or_sheet: str
     order: int
     source_file: str
+    extraction_failed: bool = False  # requirement extraction failed for this section
     children: list["SectionOut"] = []
 
 
@@ -110,7 +111,7 @@ class FileOutlineOut(BaseModel):
 
 def _tree(sections) -> list[SectionOut]:
     nodes = {s.id: SectionOut(id=s.id, title=s.title, page_or_sheet=s.page_or_sheet, order=s.order,
-                              source_file=s.source_file) for s in sections}
+                              source_file=s.source_file, extraction_failed=s.extraction_failed) for s in sections}
     roots = []
     for s in sorted(sections, key=lambda s: s.order):
         (nodes[s.parent_id].children if s.parent_id in nodes else roots).append(nodes[s.id])

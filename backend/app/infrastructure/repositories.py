@@ -16,6 +16,8 @@ from psycopg.types.json import Jsonb
 from app.services.access_control import Role, User
 from app.services.audit import AuditEntry, AuditFilter, matches
 from app.services.projects import Project, ProjectFile
+from app.services.requirements import Requirement, RequirementType
+from app.services.summary import SummaryItem
 from app.services.rfp_parser import Section
 
 
@@ -83,8 +85,40 @@ class InMemorySectionRepository:
 
     def list_for_file(self, file_id: UUID) -> list[Section]:
         return sorted(self.by_file.get(file_id, []), key=lambda s: s.order)
+    def set_extraction_failed(self, section_id: UUID, failed: bool) -> None:
+        for fid, secs in self.by_file.items():
+            self.by_file[fid] = [dataclasses.replace(s, extraction_failed=failed)
+                                 if s.id == section_id else s for s in secs]
 
 
+class InMemoryRequirementRepository:
+    def __init__(self) -> None:
+        self.by_id: dict[UUID, Requirement] = {}
+    def list_for_project(self, project_id: UUID) -> list[Requirement]:
+        return [r for r in self.by_id.values() if r.project_id == project_id]
+    def get(self, requirement_id: UUID) -> Requirement | None:
+        return self.by_id.get(requirement_id)
+    def save_changes(self, inserts, updates, delete_ids) -> None:
+        for r in (*inserts, *updates):
+            self.by_id[r.id] = r
+        for i in delete_ids:
+            self.by_id.pop(i, None)
+class InMemorySummaryRepository:
+    def __init__(self) -> None:
+        self.items: dict[tuple[UUID, str], SummaryItem] = {}
+    def list_for_project(self, project_id: UUID) -> list[SummaryItem]:
+        return [i for (p, _), i in self.items.items() if p == project_id]
+    def save_generated(self, items: list[SummaryItem]) -> None:
+        for i in items:
+            old = self.items.get((i.project_id, i.key))
+            if old is None or old.edited_value is None:
+                self.items[(i.project_id, i.key)] = dataclasses.replace(i, edited_value=None)
+    def set_edited(self, project_id: UUID, key: str, value: str | None) -> SummaryItem | None:
+        old = self.items.get((project_id, key))
+        if old is None:
+            return None
+        self.items[(project_id, key)] = new = dataclasses.replace(old, edited_value=value)
+        return new
 class InMemoryAuditRepository:
     def __init__(self) -> None:
         self.entries: list[AuditEntry] = []
@@ -222,18 +256,88 @@ class PostgresSectionRepository:
                     [(s.id, file_id, s.parent_id, s.title, s.text, s.page_or_sheet, s.order)
                      for s in sections],
                 )
+    def set_extraction_failed(self, section_id: UUID, failed: bool) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute("UPDATE sections SET extraction_failed = %s WHERE id = %s",
+                         (failed, section_id))
 
     def list_for_file(self, file_id: UUID) -> list[Section]:
         with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
             rows = conn.execute(
                 "SELECT s.id, s.file_id, s.parent_id, s.title, s.text, s.page_or_sheet, "
-                "s.sort_order AS \"order\", f.name AS source_file FROM sections s "
+                "s.sort_order AS \"order\", s.extraction_failed, f.name AS source_file FROM sections s "
                 "JOIN rfp_files f ON f.id = s.file_id WHERE s.file_id = %s ORDER BY s.sort_order",
                 (file_id,),
             ).fetchall()
         return [Section(**r) for r in rows]
 
 
+_REQ_COLS = ("id, project_id, section_id, text, type, mandatory, source_span, assignee_id, "
+             "user_edited, compliance_status, needs_review")
+def _requirement(row: dict) -> Requirement:
+    return Requirement(**{**row, "type": RequirementType(row["type"]),
+                          "compliance_status": str(row["compliance_status"])})
+class PostgresRequirementRepository:
+    def __init__(self, conninfo: str) -> None:
+        self.conninfo = conninfo
+    def list_for_project(self, project_id: UUID) -> list[Requirement]:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute(f"SELECT {_REQ_COLS} FROM requirements WHERE project_id = %s "
+                                "ORDER BY id", (project_id,)).fetchall()
+        return [_requirement(r) for r in rows]
+    def get(self, requirement_id: UUID) -> Requirement | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            row = conn.execute(f"SELECT {_REQ_COLS} FROM requirements WHERE id = %s",
+                               (requirement_id,)).fetchone()
+        return None if row is None else _requirement(row)
+    def save_changes(self, inserts, updates, delete_ids) -> None:
+        """One transaction, so a merge or split is applied completely or not at all."""
+        with psycopg.connect(self.conninfo) as conn:
+            for r in inserts:
+                conn.execute(
+                    "INSERT INTO requirements (id, project_id, section_id, text, type, mandatory, "
+                    "source_span, assignee_id, user_edited, compliance_status, needs_review) "
+                    "VALUES (%s,%s,%s,%s,%s::requirement_type,%s,%s,%s,%s,%s::compliance_status,%s) "
+                    "ON CONFLICT (id) DO NOTHING",
+                    (r.id, r.project_id, r.section_id, r.text, r.type.value, r.mandatory,
+                     None if r.source_span is None else Jsonb(r.source_span), r.assignee_id,
+                     r.user_edited, r.compliance_status, r.needs_review))
+            for r in updates:
+                conn.execute(
+                    "UPDATE requirements SET section_id=%s, text=%s, type=%s::requirement_type, "
+                    "mandatory=%s, source_span=%s, assignee_id=%s, user_edited=%s, "
+                    "needs_review=%s WHERE id=%s",
+                    (r.section_id, r.text, r.type.value, r.mandatory,
+                     None if r.source_span is None else Jsonb(r.source_span), r.assignee_id,
+                     r.user_edited, r.needs_review, r.id))
+            if delete_ids:
+                conn.execute("DELETE FROM requirements WHERE id = ANY(%s)", (list(delete_ids),))
+class PostgresSummaryRepository:
+    def __init__(self, conninfo: str) -> None:
+        self.conninfo = conninfo
+    def list_for_project(self, project_id: UUID) -> list[SummaryItem]:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute(
+                "SELECT project_id, key, generated_value, edited_value, source_section_id "
+                "FROM rfp_summary_items WHERE project_id = %s", (project_id,)).fetchall()
+        return [SummaryItem(**r) for r in rows]
+    def save_generated(self, items: list[SummaryItem]) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            for i in items:
+                conn.execute(
+                    "INSERT INTO rfp_summary_items (project_id, key, generated_value, "
+                    "source_section_id) VALUES (%s,%s,%s,%s) ON CONFLICT (project_id, key) "
+                    "DO UPDATE SET generated_value = EXCLUDED.generated_value, "
+                    "source_section_id = EXCLUDED.source_section_id "
+                    "WHERE rfp_summary_items.edited_value IS NULL",
+                    (i.project_id, i.key, i.generated_value, i.source_section_id))
+    def set_edited(self, project_id: UUID, key: str, value: str | None) -> SummaryItem | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            row = conn.execute(
+                "UPDATE rfp_summary_items SET edited_value = %s WHERE project_id = %s AND key = %s "
+                "RETURNING project_id, key, generated_value, edited_value, source_section_id",
+                (value, project_id, key)).fetchone()
+        return None if row is None else SummaryItem(**row)
 class PostgresAuditRepository:
     def __init__(self, conninfo: str) -> None:
         self.conninfo = conninfo

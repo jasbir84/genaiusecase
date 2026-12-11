@@ -13,12 +13,9 @@ from pydantic import BaseModel
 
 from app.api import health
 from app.config import Settings, get_settings
-from app.infrastructure.job_queue import CloudTasksJobQueue
 from app.infrastructure.oidc import GoogleOIDCTokenVerifier, InvalidTokenError
-from app.infrastructure.repositories import PostgresJobRepository
 from app.services.jobs import JobNotFound, JobService
-from app.services.parse_job import build_parse_handler
-from app.services.projects import PARSE_JOB
+from app.services.job_wiring import build_job_service
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -45,7 +42,7 @@ def create_worker_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.state.settings = settings
     # Replaced by tests. Real defaults are built on first use so importing needs no cloud config.
-    app.state.job_service = _Lazy(lambda: _build_job_service(_s(app)))
+    app.state.job_service = _Lazy(lambda: build_job_service(_s(app)))
     app.state.task_token_verifier = _Lazy(
         lambda: GoogleOIDCTokenVerifier("https://accounts.google.com", _s(app).worker_url)
     )
@@ -63,12 +60,6 @@ def create_worker_app(settings: Settings | None = None) -> FastAPI:
 
 def _s(app: FastAPI) -> Settings:
     return app.state.settings or get_settings()
-
-
-def _build_job_service(settings: Settings) -> JobService:
-    # Handlers are registered by the tasks that add job types (parse, ingest, batch generation).
-    return JobService(PostgresJobRepository(settings.database_url), CloudTasksJobQueue(settings),
-                      {PARSE_JOB: build_parse_handler(settings)})
 
 
 class _Lazy:

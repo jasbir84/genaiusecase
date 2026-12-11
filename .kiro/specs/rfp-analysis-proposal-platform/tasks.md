@@ -67,30 +67,30 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - **Property 3: Parsed outline preserves order and records locations**
     - **Validates: Requirements 2.2, 2.3**
 
-- [ ] 5. Implement requirement extraction and RFP summary
-  - [ ] 5.1 Implement the Requirement_Extractor
+- [x] 5. Implement requirement extraction and RFP summary
+  - [x] 5.1 Implement the Requirement_Extractor
     - Extract section by section with schema-validated JSON output, one repair retry, keyword-based mandatory detection where the stricter value wins, and source references
     - _Requirements: 3.1, 3.2, 3.3, 3.4_
-  - [ ]* 5.2 Write property test for well-formed Requirements
+  - [x]* 5.2 Write property test for well-formed Requirements
     - **Property 4: Extracted Requirements are well-formed**
     - **Validates: Requirements 3.2, 3.4**
-  - [ ]* 5.3 Write property test for mandatory detection
+  - [x]* 5.3 Write property test for mandatory detection
     - **Property 5: Mandatory detection follows the keyword rules**
     - **Validates: Requirements 3.3**
-  - [ ] 5.4 Implement Requirement management and re-extraction
+  - [x] 5.4 Implement Requirement management and re-extraction
     - Add endpoints to edit, add, merge, split, and delete Requirements with audit entries, and merge re-extraction results without touching user-edited Requirements
     - Return original RFP text with each Requirement
     - _Requirements: 3.5, 3.6, 3.7_
-  - [ ]* 5.5 Write property test for re-extraction
+  - [x]* 5.5 Write property test for re-extraction
     - **Property 6: Re-extraction never changes user-edited Requirements**
     - **Validates: Requirements 3.7**
-  - [ ]* 5.6 Write property test for audited edits
+  - [x]* 5.6 Write property test for audited edits
     - **Property 7: Edits are saved and audited**
     - **Validates: Requirements 3.6, 13.1**
-  - [ ] 5.7 Implement the RFP summary
+  - [x] 5.7 Implement the RFP summary
     - Generate objective, scope, technology expectations, deadlines, evaluation criteria, and contract terms with source links, set missing items to `NOT_FOUND`, and keep generated values when a user edits
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5_
-  - [ ]* 5.8 Write property test for summary items
+  - [x]* 5.8 Write property test for summary items
     - **Property 8: Summary items are complete and keep generated values**
     - **Validates: Requirements 4.3, 4.4, 4.5**
 

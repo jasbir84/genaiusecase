@@ -1,21 +1,23 @@
 from fastapi import FastAPI
 
-from app.api import audit, health, jobs, projects
+from app.api import audit, health, jobs, projects, requirements
 from app.config import Settings, get_settings
 from app.infrastructure.oidc import build_token_verifier
 from app.infrastructure.repositories import (
     PostgresAuditRepository,
-    PostgresJobRepository,
     PostgresProjectRepository,
+    PostgresRequirementRepository,
     PostgresSectionRepository,
+    PostgresSummaryRepository,
     PostgresUserRepository,
 )
-from app.infrastructure.job_queue import CloudTasksJobQueue
 from app.infrastructure.object_store import build_object_store
-from app.services.parse_job import build_parse_handler
-from app.services.projects import PARSE_JOB, ProjectService
+from app.services.job_wiring import build_job_service
+from app.services.projects import ProjectService
 from app.services.audit import AuditService
-from app.services.jobs import JobService
+from app.services.extract_job import ProjectSections
+from app.services.requirements import RequirementService
+from app.services.summary import SummaryService
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -24,6 +26,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(audit.router)
     app.include_router(jobs.router)
     app.include_router(projects.router)
+    app.include_router(requirements.router)
     # Collaborators are built lazily so importing the app needs no database or identity
     # provider. Tests overwrite these attributes with fakes.
     app.state.settings = settings
@@ -33,12 +36,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.user_repository = _Lazy(lambda: PostgresUserRepository(_s(app).database_url))
     app.state.project_repository = _Lazy(lambda: PostgresProjectRepository(_s(app).database_url))
     app.state.section_repository = _Lazy(lambda: PostgresSectionRepository(_s(app).database_url))
-    app.state.job_service = _Lazy(
-        lambda: JobService(
-            PostgresJobRepository(_s(app).database_url),
-            CloudTasksJobQueue(_s(app)),
-            {PARSE_JOB: build_parse_handler(_s(app))},
+    app.state.job_service = _Lazy(lambda: build_job_service(_s(app)))
+    app.state.requirement_repository = _Lazy(
+        lambda: PostgresRequirementRepository(_s(app).database_url))
+    app.state.summary_repository = _Lazy(lambda: PostgresSummaryRepository(_s(app).database_url))
+    app.state.requirement_service = _Lazy(
+        lambda: RequirementService(
+            app.state.requirement_repository,
+            ProjectSections(app.state.project_repository, app.state.section_repository),
+            app.state.audit_service, app.state.job_service,
         )
+    )
+    app.state.summary_service = _Lazy(
+        lambda: SummaryService(app.state.summary_repository, app.state.audit_service)
     )
     app.state.object_store = _Lazy(lambda: build_object_store(_s(app)))
     app.state.project_service = _Lazy(

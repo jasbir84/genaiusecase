@@ -132,7 +132,8 @@ class ProjectService:
         self.store.put(key, data)
         record = self.repo.add_file(
             ProjectFile(file_id, project_id, name, key, fmt.value, len(data), PENDING, None))
-        job = self.jobs.submit(PARSE_JOB, {"file_id": str(file_id), "project_id": str(project_id)},
+        job = self.jobs.submit(PARSE_JOB, {"file_id": str(file_id), "project_id": str(project_id),
+                                "actor_id": str(actor)},
                                created_by=actor, project_id=project_id)
         self.audit.record(actor, FILE_UPLOADED, ("rfp_file", str(file_id)),
                           {"name": name, "format": fmt.value, "size_bytes": len(data)},

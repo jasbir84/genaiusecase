@@ -61,6 +61,7 @@ class Section:
     page_or_sheet: str
     order: int
     source_file: str
+    extraction_failed: bool = False  # set by requirement extraction (task 5)
 
 
 class NoReadableContent(UploadError):
