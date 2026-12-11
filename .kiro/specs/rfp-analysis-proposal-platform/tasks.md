@@ -40,18 +40,18 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
 - [x] 2. Checkpoint: foundation (includes Google Cloud infrastructure from task 1.1)
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 3. Implement projects and RFP upload
-  - [ ] 3.1 Implement the Cloud Storage client and project creation API
+- [x] 3. Implement projects and RFP upload
+  - [x] 3.1 Implement the Cloud Storage client and project creation API
     - Store and fetch files in KMS-encrypted buckets, create projects with unique identifiers, and manage project members
     - _Requirements: 1.1, 12.5, 12.6_
-  - [ ]* 3.2 Write property test for project creation
+  - [x]* 3.2 Write property test for project creation
     - **Property 2: Created projects are retrievable and have unique identifiers**
     - **Validates: Requirements 1.1**
-  - [ ] 3.3 Implement upload validation and the upload endpoint
+  - [x] 3.3 Implement upload validation and the upload endpoint
     - Detect format by magic bytes, enforce the 50 MB limit, map `UnsupportedFormat`, `FileTooLarge`, `EncryptedFile`, and `CorruptFile` to user-facing messages, and enqueue a parse job
     - Allow additional files to be added to an existing project
     - _Requirements: 1.2, 1.3, 1.4, 1.5, 1.6_
-  - [ ]* 3.4 Write property test for upload validation
+  - [x]* 3.4 Write property test for upload validation
     - **Property 1: Upload validation accepts exactly the allowed files**
     - **Validates: Requirements 1.3, 1.4**
 

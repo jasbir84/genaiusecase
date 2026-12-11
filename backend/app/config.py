@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     gcp_region: str = PLACEHOLDER_REGION
     gcs_rfp_bucket: str = "REPLACE_WITH_RFP_BUCKET"
     gcs_export_bucket: str = "REPLACE_WITH_EXPORT_BUCKET"
+    gcs_kms_key_name: str | None = None  # optional: pin the Cloud KMS key on each write
     tasks_queue_name: str = "rfp-jobs"
     worker_url: str = "http://localhost:8081"
     tasks_service_account_email: str = "REPLACE_WITH_TASKS_SERVICE_ACCOUNT_EMAIL"

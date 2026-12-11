@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api import audit, health, jobs
+from app.api import audit, health, jobs, projects
 from app.config import Settings, get_settings
 from app.infrastructure.oidc import build_token_verifier
 from app.infrastructure.repositories import (
@@ -10,6 +10,9 @@ from app.infrastructure.repositories import (
     PostgresUserRepository,
 )
 from app.infrastructure.job_queue import CloudTasksJobQueue
+from app.infrastructure.object_store import build_object_store
+from app.services.parse_job import PlaceholderParseHandler
+from app.services.projects import PARSE_JOB, ProjectService
 from app.services.audit import AuditService
 from app.services.jobs import JobService
 
@@ -19,6 +22,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(audit.router)
     app.include_router(jobs.router)
+    app.include_router(projects.router)
     # Collaborators are built lazily so importing the app needs no database or identity
     # provider. Tests overwrite these attributes with fakes.
     app.state.settings = settings
@@ -29,7 +33,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.project_repository = _Lazy(lambda: PostgresProjectRepository(_s(app).database_url))
     app.state.job_service = _Lazy(
         lambda: JobService(
-            PostgresJobRepository(_s(app).database_url), CloudTasksJobQueue(_s(app)), {}
+            PostgresJobRepository(_s(app).database_url),
+            CloudTasksJobQueue(_s(app)),
+            {PARSE_JOB: PlaceholderParseHandler()},
+        )
+    )
+    app.state.object_store = _Lazy(lambda: build_object_store(_s(app)))
+    app.state.project_service = _Lazy(
+        lambda: ProjectService(
+            app.state.project_repository, app.state.object_store,
+            app.state.job_service, app.state.audit_service,
         )
     )
     app.state.token_verifier = _Lazy(lambda: build_token_verifier(_s(app)))

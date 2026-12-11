@@ -6,7 +6,7 @@ and SELECT on ``audit_log``. ``InMemory*`` classes are the test fakes.
 import itertools
 from datetime import UTC, datetime
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 from psycopg.rows import dict_row
@@ -14,6 +14,7 @@ from psycopg.types.json import Jsonb
 
 from app.services.access_control import Role, User
 from app.services.audit import AuditEntry, AuditFilter, matches
+from app.services.projects import Project, ProjectFile
 
 
 class InMemoryUserRepository:
@@ -23,13 +24,41 @@ class InMemoryUserRepository:
     def get_by_email(self, email: str) -> User | None:
         return self.by_email.get(email.lower())
 
+    def get_by_id(self, user_id: UUID) -> User | None:
+        return next((u for u in self.by_email.values() if u.id == user_id), None)
+
 
 class InMemoryProjectRepository:
     def __init__(self, members: dict[UUID, set[UUID]] | None = None) -> None:
         self.members = dict(members or {})
+        self._projects: dict[UUID, Project] = {}
+        self._files: list[ProjectFile] = []
 
     def member_ids(self, project_id: UUID) -> frozenset[UUID]:
         return frozenset(self.members.get(project_id, ()))
+
+    def create_project(self, name, customer_name, created_by) -> Project:
+        p = Project(uuid4(), name, customer_name, created_by, datetime.now(UTC))
+        self._projects[p.id] = p
+        return p
+
+    def get_project(self, project_id: UUID) -> Project | None:
+        return self._projects.get(project_id)
+
+    def add_member(self, project_id: UUID, user_id: UUID) -> None:
+        self.members.setdefault(project_id, set()).add(user_id)
+
+    def remove_member(self, project_id: UUID, user_id: UUID) -> bool:
+        present = user_id in self.members.get(project_id, set())
+        self.members.get(project_id, set()).discard(user_id)
+        return present
+
+    def add_file(self, file: ProjectFile) -> ProjectFile:
+        self._files.append(file)
+        return file
+
+    def list_files(self, project_id: UUID) -> list[ProjectFile]:
+        return [f for f in self._files if f.project_id == project_id]
 
 
 class InMemoryAuditRepository:
@@ -60,6 +89,13 @@ class PostgresUserRepository:
             ).fetchone()
         return None if row is None else User(row[0], row[1], row[2], Role(row[3]))
 
+    def get_by_id(self, user_id: UUID) -> User | None:
+        with psycopg.connect(self.conninfo) as conn:
+            row = conn.execute(
+                "SELECT id, email, name, role FROM users WHERE id = %s", (user_id,)
+            ).fetchone()
+        return None if row is None else User(row[0], row[1], row[2], Role(row[3]))
+
 
 class PostgresProjectRepository:
     def __init__(self, conninfo: str) -> None:
@@ -71,6 +107,58 @@ class PostgresProjectRepository:
                 "SELECT user_id FROM project_members WHERE project_id = %s", (project_id,)
             ).fetchall()
         return frozenset(r[0] for r in rows)
+
+    def create_project(self, name, customer_name, created_by) -> Project:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            row = conn.execute(
+                "INSERT INTO projects (name, customer_name, created_by) VALUES (%s, %s, %s) "
+                "RETURNING id, name, customer_name, created_by, created_at",
+                (name, customer_name, created_by),
+            ).fetchone()
+        return Project(**row)
+
+    def get_project(self, project_id: UUID) -> Project | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            row = conn.execute(
+                "SELECT id, name, customer_name, created_by, created_at FROM projects WHERE id = %s",
+                (project_id,),
+            ).fetchone()
+        return None if row is None else Project(**row)
+
+    def add_member(self, project_id: UUID, user_id: UUID) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute(
+                "INSERT INTO project_members (project_id, user_id) VALUES (%s, %s) "
+                "ON CONFLICT DO NOTHING",
+                (project_id, user_id),
+            )
+
+    def remove_member(self, project_id: UUID, user_id: UUID) -> bool:
+        with psycopg.connect(self.conninfo) as conn:
+            cur = conn.execute(
+                "DELETE FROM project_members WHERE project_id = %s AND user_id = %s",
+                (project_id, user_id),
+            )
+            return cur.rowcount > 0
+
+    def add_file(self, file: ProjectFile) -> ProjectFile:
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute(
+                "INSERT INTO rfp_files (id, project_id, name, storage_key, format, size_bytes, "
+                "parse_status, failure_reason) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (file.id, file.project_id, file.name, file.storage_key, file.format,
+                 file.size_bytes, file.parse_status, file.failure_reason),
+            )
+        return file
+
+    def list_files(self, project_id: UUID) -> list[ProjectFile]:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute(
+                "SELECT id, project_id, name, storage_key, format, size_bytes, parse_status, "
+                "failure_reason FROM rfp_files WHERE project_id = %s ORDER BY name, id",
+                (project_id,),
+            ).fetchall()
+        return [ProjectFile(**r) for r in rows]
 
 
 class PostgresAuditRepository:

@@ -22,7 +22,7 @@ TEST_DATABASE_URL=postgresql://localhost/rfp_test uv run --project backend pytes
 |---|---|
 | `backend/app/api` | HTTP routes only |
 | `backend/app/services` | One module per component (added in later tasks) |
-| `backend/app/infrastructure` | Database migration runner, LLM and embedding providers, later the storage and queue clients |
+| `backend/app/infrastructure` | Database migration runner, LLM and embedding providers, Cloud Storage client (`object_store.py`), job queue |
 | `backend/migrations` | Ordered SQL migrations (pgvector, HNSW and GIN indexes, `audit_log` grants) |
 | `infra/terraform` | Google Cloud resources |
 | `cloudbuild.yaml` | Test, build, push, migrate, deploy |
@@ -38,6 +38,7 @@ Settings come from environment variables (or `backend/.env`). Nothing is chosen 
 | `LLM_PROVIDER`, `EMBEDDING_PROVIDER` | `fake` or `vertex` | `fake` |
 | `LLM_MODEL_ID`, `EMBEDDING_MODEL_ID`, `EMBEDDING_DIMENSIONS` | Vertex AI models; dimension must match `vector(768)` in the schema | `gemini-2.5-flash`, `text-embedding-005`, `768` |
 | `DATABASE_URL` or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL connection | local `rfp_app` |
+| `GCS_RFP_BUCKET`, `GCS_KMS_KEY_NAME` | Bucket for original RFP files; optional KMS key pinned on each write (the bucket already defaults to the CMEK) | placeholder, unset |
 | `PROVIDER_MAX_ATTEMPTS`, `PROVIDER_BACKOFF_BASE_SECONDS` | Retry for rate-limit and timeout errors | `3`, `1.0` |
 
 ## Infrastructure
