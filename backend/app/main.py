@@ -1,0 +1,55 @@
+from fastapi import FastAPI
+
+from app.api import audit, health, jobs
+from app.config import Settings, get_settings
+from app.infrastructure.oidc import build_token_verifier
+from app.infrastructure.repositories import (
+    PostgresAuditRepository,
+    PostgresJobRepository,
+    PostgresProjectRepository,
+    PostgresUserRepository,
+)
+from app.infrastructure.job_queue import CloudTasksJobQueue
+from app.services.audit import AuditService
+from app.services.jobs import JobService
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    app = FastAPI(title="RFP Analysis & Proposal Platform")
+    app.include_router(health.router)
+    app.include_router(audit.router)
+    app.include_router(jobs.router)
+    # Collaborators are built lazily so importing the app needs no database or identity
+    # provider. Tests overwrite these attributes with fakes.
+    app.state.settings = settings
+    app.state.audit_service = _Lazy(
+        lambda: AuditService(PostgresAuditRepository(_s(app).database_url))
+    )
+    app.state.user_repository = _Lazy(lambda: PostgresUserRepository(_s(app).database_url))
+    app.state.project_repository = _Lazy(lambda: PostgresProjectRepository(_s(app).database_url))
+    app.state.job_service = _Lazy(
+        lambda: JobService(
+            PostgresJobRepository(_s(app).database_url), CloudTasksJobQueue(_s(app)), {}
+        )
+    )
+    app.state.token_verifier = _Lazy(lambda: build_token_verifier(_s(app)))
+    return app
+
+
+def _s(app: FastAPI) -> Settings:
+    return app.state.settings or get_settings()
+
+
+class _Lazy:
+    """Builds the real collaborator on first use and forwards attribute access to it."""
+
+    def __init__(self, factory) -> None:
+        self._factory, self._value = factory, None
+
+    def __getattr__(self, name):
+        if self._value is None:
+            self._value = self._factory()
+        return getattr(self._value, name)
+
+
+app = create_app()

@@ -1,0 +1,6 @@
+project_id    = "REPLACE_WITH_GCP_PROJECT_ID"
+region        = "europe-west4"
+oidc_issuer   = "REPLACE_WITH_OIDC_ISSUER_URL"
+oidc_audience = "REPLACE_WITH_OIDC_AUDIENCE"
+# repo_owner  = "your-github-org"
+# repo_name   = "genaiusecase"

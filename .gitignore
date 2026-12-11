@@ -1,0 +1,13 @@
+.terraform/
+*.tfstate*
+*.tfvars
+!terraform.tfvars.example
+
+__pycache__/
+*.pyc
+.venv/
+.hypothesis/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.env

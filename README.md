@@ -1,0 +1,45 @@
+# Intelligent RFP Analysis & Proposal Automation Platform
+
+Backend for a platform that analyses customer RFPs, retrieves organisational knowledge and drafts cited proposal responses. Target cloud: Google Cloud. Specification: `.kiro/specs/rfp-analysis-proposal-platform/`.
+
+## Run the tests
+
+Requires [uv](https://docs.astral.sh/uv/) (it fetches Python 3.12 and the dependencies). From the repository root:
+
+```sh
+uv run --project backend pytest backend
+```
+
+Tests run offline with fake LLM and embedding providers. One database test (`backend/tests/integration/test_schema_db.py`) is skipped unless `TEST_DATABASE_URL` points at a disposable PostgreSQL 16+ database with the pgvector extension installed:
+
+```sh
+TEST_DATABASE_URL=postgresql://localhost/rfp_test uv run --project backend pytest backend
+```
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `backend/app/api` | HTTP routes only |
+| `backend/app/services` | One module per component (added in later tasks) |
+| `backend/app/infrastructure` | Database migration runner, LLM and embedding providers, later the storage and queue clients |
+| `backend/migrations` | Ordered SQL migrations (pgvector, HNSW and GIN indexes, `audit_log` grants) |
+| `infra/terraform` | Google Cloud resources |
+| `cloudbuild.yaml` | Test, build, push, migrate, deploy |
+
+## Configuration
+
+Settings come from environment variables (or `backend/.env`). Nothing is chosen yet for the Google Cloud project, region or identity provider, so these default to `REPLACE_WITH_...` placeholders and the Vertex AI adapters refuse to start until real values are set.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `GCP_PROJECT_ID`, `GCP_REGION` | Google Cloud project and region | placeholders |
+| `OIDC_ISSUER`, `OIDC_AUDIENCE` | Identity provider (IAP or Identity Platform) | placeholders |
+| `LLM_PROVIDER`, `EMBEDDING_PROVIDER` | `fake` or `vertex` | `fake` |
+| `LLM_MODEL_ID`, `EMBEDDING_MODEL_ID`, `EMBEDDING_DIMENSIONS` | Vertex AI models; dimension must match `vector(768)` in the schema | `gemini-2.5-flash`, `text-embedding-005`, `768` |
+| `DATABASE_URL` or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL connection | local `rfp_app` |
+| `PROVIDER_MAX_ATTEMPTS`, `PROVIDER_BACKOFF_BASE_SECONDS` | Retry for rate-limit and timeout errors | `3`, `1.0` |
+
+## Infrastructure
+
+`infra/terraform` defines Cloud Run (API, worker, migration job), Cloud SQL for PostgreSQL 16 with private IP only, CMEK-encrypted Cloud Storage buckets, Cloud KMS keys, a Cloud Tasks queue, Secret Manager secrets, per-service service accounts, and Artifact Registry. Copy `terraform.tfvars.example` to `terraform.tfvars`, fill in the values and review `terraform plan` before any apply. Nothing has been applied.
