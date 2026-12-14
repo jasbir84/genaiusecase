@@ -46,7 +46,7 @@ class StoredFile:
 @dataclass
 class ParsedDocument:
     source_file: str
-    format: FileFormat
+    format: FileFormat | str  # the knowledge base adds "PPTX" and "Markdown"
     blocks: list[Block]
     unreadable_pages: list[int] = field(default_factory=list)
 

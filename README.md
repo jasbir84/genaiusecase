@@ -16,6 +16,16 @@ Tests run offline with fake LLM and embedding providers. One database test (`bac
 TEST_DATABASE_URL=postgresql://localhost/rfp_test uv run --project backend pytest backend
 ```
 
+### Run the database tests
+The database tests need PostgreSQL 16+ with pgvector. On macOS with Homebrew (`postgresql@18` and `pgvector`), this creates a throwaway cluster on port 54329, runs every test, then stops and deletes it:
+```sh
+B=/opt/homebrew/opt/postgresql@18/bin; PORT=54329; D=$(mktemp -d)
+trap '$B/pg_ctl -D "$D/data" stop -m fast >/dev/null 2>&1; rm -rf "$D"' EXIT
+$B/initdb -D "$D/data" -U postgres --auth=trust >/dev/null
+$B/pg_ctl -D "$D/data" -o "-p $PORT -k $D -c listen_addresses=localhost" -l "$D/log" -w start
+$B/createdb -h localhost -p $PORT -U postgres rfp_test
+TEST_DATABASE_URL=postgresql://postgres@localhost:$PORT/rfp_test uv run --project backend pytest backend
+```
 ## Layout
 
 | Path | Content |

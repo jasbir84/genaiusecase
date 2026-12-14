@@ -15,6 +15,9 @@ from psycopg.types.json import Jsonb
 
 from app.services.access_control import Role, User
 from app.services.audit import AuditEntry, AuditFilter, matches
+from app.services.knowledge import (
+    DocCategory, DocStatus, HashConflict, KnowledgeDocument, Passage,
+)
 from app.services.projects import Project, ProjectFile
 from app.services.requirements import Requirement, RequirementType
 from app.services.summary import SummaryItem
@@ -119,6 +122,69 @@ class InMemorySummaryRepository:
             return None
         self.items[(project_id, key)] = new = dataclasses.replace(old, edited_value=value)
         return new
+class InMemoryKnowledgeRepository:
+    """Same rules as the schema: one non-FAILED document per content hash, replace swaps atomically."""
+
+    def __init__(self) -> None:
+        self.documents: dict[UUID, KnowledgeDocument] = {}
+        self.passages: dict[UUID, list[Passage]] = {}
+
+    def _hash_taken(self, content_hash: str, except_id: UUID | None = None) -> bool:
+        return any(d.content_hash == content_hash and d.status is not DocStatus.FAILED
+                   and d.id != except_id for d in self.documents.values())
+
+    def find_by_hash(self, content_hash: str) -> KnowledgeDocument | None:
+        return next((d for d in self.documents.values()
+                     if d.content_hash == content_hash and d.status is not DocStatus.FAILED), None)
+
+    def get(self, doc_id: UUID) -> KnowledgeDocument | None:
+        return self.documents.get(doc_id)
+
+    def list_all(self) -> list[KnowledgeDocument]:
+        return sorted(self.documents.values(), key=lambda d: (d.name, str(d.id)))
+
+    def add_document_with_passages(self, doc: KnowledgeDocument, passages: list[Passage]) -> None:
+        if self._hash_taken(doc.content_hash):
+            raise HashConflict()
+        self.documents[doc.id] = doc
+        self.passages[doc.id] = list(passages)
+
+    def add_failed(self, doc: KnowledgeDocument) -> None:
+        self.documents[doc.id] = doc
+        self.passages[doc.id] = []
+
+    def replace_passages(self, doc_id: UUID, content_hash: str, passages: list[Passage]):
+        doc = self.documents.get(doc_id)
+        if doc is None:
+            return None
+        if self._hash_taken(content_hash, except_id=doc_id):
+            raise HashConflict()
+        updated = dataclasses.replace(
+            doc, content_hash=content_hash, version=doc.version + 1, failure_reason=None)
+        self.documents[doc_id], self.passages[doc_id] = updated, list(passages)  # swap together
+        return updated
+
+    def set_failure_reason(self, doc_id: UUID, reason: str | None) -> None:
+        if doc_id in self.documents:
+            self.documents[doc_id] = dataclasses.replace(self.documents[doc_id], failure_reason=reason)
+
+    def set_status(self, doc_id: UUID, status: DocStatus) -> KnowledgeDocument | None:
+        if doc_id not in self.documents:
+            return None
+        self.documents[doc_id] = dataclasses.replace(self.documents[doc_id], status=status)
+        return self.documents[doc_id]
+
+    def delete(self, doc_id: UUID) -> bool:
+        self.passages.pop(doc_id, None)
+        return self.documents.pop(doc_id, None) is not None
+
+    def passages_for(self, doc_id: UUID) -> list[Passage]:
+        return list(self.passages.get(doc_id, []))
+
+    def all_passages(self) -> list[Passage]:
+        return [p for ps in self.passages.values() for p in ps]
+
+
 class InMemoryAuditRepository:
     def __init__(self) -> None:
         self.entries: list[AuditEntry] = []
@@ -338,6 +404,117 @@ class PostgresSummaryRepository:
                 "RETURNING project_id, key, generated_value, edited_value, source_section_id",
                 (value, project_id, key)).fetchone()
         return None if row is None else SummaryItem(**row)
+_DOC_COLS = ("id, name, category, industry, technology, owner, effective_date, status, "
+             "content_hash, version, failure_reason")
+
+
+def _document(row: dict) -> KnowledgeDocument:
+    return KnowledgeDocument(**{**row, "category": DocCategory(row["category"]),
+                                "status": DocStatus(row["status"])})
+
+
+def vector_text(embedding: list[float]) -> str:
+    """pgvector text input form; cast with ``%s::vector``."""
+    return "[" + ",".join(repr(float(v)) for v in embedding) + "]"
+
+
+class PostgresKnowledgeRepository:
+    """Replace and delete are single transactions. Passages go with their document through
+    ``ON DELETE CASCADE``."""
+
+    def __init__(self, conninfo: str) -> None:
+        self.conninfo = conninfo
+
+    @staticmethod
+    def _insert_document(conn, doc: KnowledgeDocument) -> None:
+        conn.execute(
+            f"INSERT INTO knowledge_documents ({_DOC_COLS}) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (doc.id, doc.name, doc.category.value, doc.industry, doc.technology, doc.owner,
+             doc.effective_date, doc.status.value, doc.content_hash, doc.version, doc.failure_reason))
+
+    @staticmethod
+    def _insert_passages(conn, passages: list[Passage]) -> None:
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO passages (id, document_id, text, location, embedding) "
+                "VALUES (%s,%s,%s,%s,%s::vector)",
+                [(p.id, p.document_id, p.text, p.location,
+                  None if p.embedding is None else vector_text(p.embedding)) for p in passages])
+
+    def find_by_hash(self, content_hash: str) -> KnowledgeDocument | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            row = conn.execute(
+                f"SELECT {_DOC_COLS} FROM knowledge_documents "
+                "WHERE content_hash = %s AND status <> 'FAILED'", (content_hash,)).fetchone()
+        return None if row is None else _document(row)
+
+    def get(self, doc_id: UUID) -> KnowledgeDocument | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            row = conn.execute(
+                f"SELECT {_DOC_COLS} FROM knowledge_documents WHERE id = %s", (doc_id,)).fetchone()
+        return None if row is None else _document(row)
+
+    def list_all(self) -> list[KnowledgeDocument]:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute(
+                f"SELECT {_DOC_COLS} FROM knowledge_documents ORDER BY name, id").fetchall()
+        return [_document(r) for r in rows]
+
+    def add_document_with_passages(self, doc: KnowledgeDocument, passages: list[Passage]) -> None:
+        try:
+            with psycopg.connect(self.conninfo) as conn, conn.transaction():
+                self._insert_document(conn, doc)
+                self._insert_passages(conn, passages)
+        except psycopg.errors.UniqueViolation:
+            raise HashConflict() from None
+
+    def add_failed(self, doc: KnowledgeDocument) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            self._insert_document(conn, doc)
+
+    def replace_passages(self, doc_id: UUID, content_hash: str, passages: list[Passage]):
+        try:
+            with psycopg.connect(self.conninfo, row_factory=dict_row) as conn, conn.transaction():
+                row = conn.execute(
+                    "UPDATE knowledge_documents SET content_hash = %s, version = version + 1, "
+                    f"failure_reason = NULL WHERE id = %s RETURNING {_DOC_COLS}",
+                    (content_hash, doc_id)).fetchone()
+                if row is None:
+                    return None
+                conn.execute("DELETE FROM passages WHERE document_id = %s", (doc_id,))
+                self._insert_passages(conn, passages)
+        except psycopg.errors.UniqueViolation:
+            raise HashConflict() from None
+        return _document(row)
+
+    def set_failure_reason(self, doc_id: UUID, reason: str | None) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute("UPDATE knowledge_documents SET failure_reason = %s WHERE id = %s",
+                         (reason, doc_id))
+
+    def set_status(self, doc_id: UUID, status: DocStatus) -> KnowledgeDocument | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            row = conn.execute(
+                f"UPDATE knowledge_documents SET status = %s WHERE id = %s RETURNING {_DOC_COLS}",
+                (status.value, doc_id)).fetchone()
+        return None if row is None else _document(row)
+
+    def delete(self, doc_id: UUID) -> bool:
+        with psycopg.connect(self.conninfo) as conn:
+            cur = conn.execute("DELETE FROM knowledge_documents WHERE id = %s", (doc_id,))
+            return cur.rowcount > 0
+
+    def passages_for(self, doc_id: UUID) -> list[Passage]:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute(
+                "SELECT id, document_id, text, location, embedding::text AS embedding "
+                "FROM passages WHERE document_id = %s ORDER BY location, id", (doc_id,)).fetchall()
+        return [Passage(r["id"], r["document_id"], r["text"], r["location"],
+                        None if r["embedding"] is None else [float(x) for x in r["embedding"].strip("[]").split(",")])
+                for r in rows]
+
+
 class PostgresAuditRepository:
     def __init__(self, conninfo: str) -> None:
         self.conninfo = conninfo

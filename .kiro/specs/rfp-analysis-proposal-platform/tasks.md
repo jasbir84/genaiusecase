@@ -97,18 +97,18 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
 - [x] 6. Checkpoint: RFP analysis
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 7. Implement knowledge base ingestion
-  - [ ] 7.1 Implement the Knowledge_Ingestor
+- [x] 7. Implement knowledge base ingestion
+  - [x] 7.1 Implement the Knowledge_Ingestor
     - Extract text from PDF, DOCX, PPTX, XLSX, and Markdown, chunk into Passages of about 300 to 500 tokens with 50-token overlap, embed and index them
     - Require a category, store optional metadata, skip duplicates by SHA-256 hash, and record failure reasons
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
-  - [ ]* 7.2 Write property test for idempotent ingestion
+  - [x]* 7.2 Write property test for idempotent ingestion
     - **Property 9: Ingesting identical content is idempotent**
     - **Validates: Requirements 5.3, 5.5**
-  - [ ] 7.3 Implement version replacement, deletion, and document status
+  - [x] 7.3 Implement version replacement, deletion, and document status
     - Replace and delete in single transactions, support `ACTIVE`, `EXPIRED`, and `DEPRECATED` status, and expose Administrator-only endpoints
     - _Requirements: 5.6, 5.7, 5.8_
-  - [ ]* 7.4 Write property test for replacement and deletion
+  - [x]* 7.4 Write property test for replacement and deletion
     - **Property 10: Version replacement and deletion leave no stale Passages**
     - **Validates: Requirements 5.6, 5.7**
 
