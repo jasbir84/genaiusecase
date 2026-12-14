@@ -238,6 +238,7 @@ class KnowledgeRepository(Protocol):
         """Removes the document and its Passages in one transaction."""
 
     def passages_for(self, doc_id: UUID) -> list[Passage]: ...
+    def get_passage(self, passage_id: UUID) -> Passage | None: ...
     def vector_candidates(self, embedding: list[float], filters: "CandidateFilters",
                           limit: int) -> list[tuple[Passage, KnowledgeDocument]]:
         """Passages of ACTIVE documents matching ``filters``, nearest (cosine) first."""

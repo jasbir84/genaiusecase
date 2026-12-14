@@ -149,24 +149,24 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - **Property 15: Batch generation fills only the gaps**
     - **Validates: Requirements 7.6**
 
-- [ ] 11. Implement review workflow and citations
-  - [ ] 11.1 Implement versions, status machine, comments, and assignment
+- [x] 11. Implement review workflow and citations
+  - [x] 11.1 Implement versions, status machine, comments, and assignment
     - Save each edit as a `DraftVersion` with author and timestamp, support restore, enforce allowed status transitions and approval roles, use optimistic locking (HTTP 409 on conflict), add comments, and add assignees with an assignee filter
     - Record approvals in the Audit_Log
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7_
-  - [ ]* 11.2 Write property test for version history
+  - [x]* 11.2 Write property test for version history
     - **Property 16: Draft history is append-only and restorable**
     - **Validates: Requirements 7.7, 9.1, 9.6**
-  - [ ]* 11.3 Write property test for status transitions
+  - [x]* 11.3 Write property test for status transitions
     - **Property 17: Draft status transitions follow the allowed table**
     - **Validates: Requirements 9.4, 9.5, 12.4**
-  - [ ] 11.4 Implement the citation detail endpoint and stale-citation warning
+  - [x] 11.4 Implement the citation detail endpoint and stale-citation warning
     - Return the cited Passage, source document link, and effective date, compute the stale warning at read time, and set `needs_review` when a Citation is removed
     - _Requirements: 8.1, 8.2, 8.3, 8.4_
-  - [ ]* 11.5 Write property test for the stale-citation warning
+  - [x]* 11.5 Write property test for the stale-citation warning
     - **Property 18: Stale citation warning matches document state**
     - **Validates: Requirements 8.3**
-  - [ ]* 11.6 Write property test for the assignee filter
+  - [x]* 11.6 Write property test for the assignee filter
     - **Property 19: Assignee filter returns exactly the matching Requirements**
     - **Validates: Requirements 9.7**
 

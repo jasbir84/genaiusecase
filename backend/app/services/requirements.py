@@ -34,6 +34,7 @@ REQUIREMENT_ADDED = "REQUIREMENT_ADDED"
 REQUIREMENT_MERGED = "REQUIREMENT_MERGED"
 REQUIREMENT_SPLIT = "REQUIREMENT_SPLIT"
 REQUIREMENT_DELETED = "REQUIREMENT_DELETED"
+REQUIREMENT_ASSIGNED = "REQUIREMENT_ASSIGNED"
 REEXTRACT_REQUESTED = "REQUIREMENTS_REEXTRACT_REQUESTED"
 
 
@@ -305,8 +306,13 @@ class RequirementService:
         return [RequirementDetail(r, original_text(r, by_id), by_id.get(r.section_id))
                 for r in reqs]
 
-    def list_for_project(self, project_id: UUID) -> list[RequirementDetail]:
-        return self._detail(self.repo.list_for_project(project_id), project_id)
+    def list_for_project(self, project_id: UUID,
+                         assignee_id: UUID | None = None) -> list[RequirementDetail]:
+        """All Requirements, or only those assigned to ``assignee_id`` (9.7)."""
+        reqs = self.repo.list_for_project(project_id)
+        if assignee_id is not None:
+            reqs = [r for r in reqs if r.assignee_id == assignee_id]
+        return self._detail(reqs, project_id)
 
     def detail(self, project_id: UUID, requirement_id: UUID) -> RequirementDetail:
         return self._detail([self._get(project_id, requirement_id)], project_id)[0]
@@ -335,6 +341,16 @@ class RequirementService:
             k: {"from": str(getattr(req, k)), "to": str(v)} for k, v in changes.items()}})
         return new
 
+    def assign(self, actor: UUID, project_id: UUID, requirement_id: UUID,
+               assignee_id: UUID | None) -> Requirement:
+        """Set or clear (``None``) the assignee. Not a text edit, so ``user_edited`` is unchanged."""
+        req = self._get(project_id, requirement_id)
+        new = replace(req, assignee_id=assignee_id)
+        self.repo.save_changes([], [new], [])
+        self._audit(actor, REQUIREMENT_ASSIGNED, new, {
+            "from": None if req.assignee_id is None else str(req.assignee_id),
+            "to": None if assignee_id is None else str(assignee_id)})
+        return new
     def add(self, actor: UUID, project_id: UUID, text: str, type: RequirementType,
             mandatory: bool) -> Requirement:
         if not text.strip():

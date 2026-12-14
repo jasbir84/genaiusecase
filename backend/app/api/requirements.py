@@ -93,6 +93,8 @@ class MergeIn(BaseModel):
     mandatory: bool | None = None
 
 
+class AssigneeIn(BaseModel):
+    assignee_id: UUID | None = None  # null clears the assignee
 class SplitIn(BaseModel):
     parts: list[str] = Field(min_length=2)
 
@@ -107,8 +109,9 @@ def _guard(fn):
 
 
 @router.get("/projects/{project_id}/requirements", response_model=list[RequirementOut])
-def list_requirements(project_id: UUID, _: Member, service: Reqs):
-    return [RequirementOut.of(d) for d in service.list_for_project(project_id)]
+def list_requirements(project_id: UUID, _: Member, service: Reqs, assignee_id: UUID | None = None):
+    """``assignee_id`` keeps only the Requirements assigned to that user (9.7)."""
+    return [RequirementOut.of(d) for d in service.list_for_project(project_id, assignee_id)]
 
 
 @router.post("/projects/{project_id}/requirements", response_model=RequirementOut, status_code=201)
@@ -147,6 +150,15 @@ def edit_requirement(project_id: UUID, requirement_id: UUID, body: RequirementPa
     return RequirementOut.of(service.detail(project_id, requirement_id))
 
 
+@router.put("/projects/{project_id}/requirements/{requirement_id}/assignee",
+            response_model=RequirementOut)
+def assign_requirement(project_id: UUID, requirement_id: UUID, body: AssigneeIn, user: Editor,
+                       _: Member, service: Reqs, request: Request):
+    if (body.assignee_id is not None
+            and request.app.state.user_repository.get_by_id(body.assignee_id) is None):
+        raise HTTPException(422, "The assignee is not a user of the platform")
+    _guard(lambda: service.assign(user.id, project_id, requirement_id, body.assignee_id))
+    return RequirementOut.of(service.detail(project_id, requirement_id))
 @router.post("/projects/{project_id}/requirements/{requirement_id}/split",
              response_model=list[RequirementOut])
 def split_requirement(project_id: UUID, requirement_id: UUID, body: SplitIn, user: Editor,

@@ -1,0 +1,28 @@
+
+## Task 10 (response generation)
+- **Req 6.6 access scope still open.** Generation passes the real user to `Retriever.retrieve`, so whatever rule `can_access_document` gets later applies. Nothing invented. A user denied access gets the "no supporting knowledge" draft (tested with a denying `access` callable).
+- **Tone and length values are an assumption.** Req 7.5 does not list them. Tone: formal, technical, persuasive (default formal). Length: short (~60 words), standard (~150), detailed (~300). Product-visible, confirm.
+- **Confidence defaults.** `HIGH_SCORE=0.75`, `MEDIUM_SCORE=0.5` (already in config) are on the RRF-normalised scale. A passage found at the top of only one of the two lists scores about 0.5, so HIGH (3 passages >= 0.75) needs three passages that rank high in both vector and full-text search. Expect mostly MEDIUM/LOW until tuned on real data. Not changed.
+- **Confidence uses all retrieved passages' scores**, as design.md words it, not only the cited ones.
+- **Generate on an existing non-FAILED draft returns 409** ("refine instead"). Only FAILED drafts are retried in place (same draft id, new version). design.md does not say what a second generate request should do.
+- **Refine failure leaves the draft unchanged** and returns 502, instead of marking it FAILED (7.8 says mark failed). Marking would hide a good draft's text. Confirm.
+- **Refine re-retrieves passages** for the Requirement text, so the new version may cite different passages than the old one. A refine with no retrieved passages returns 422.
+- **Added `POST /drafts/{id}/refine`** (not in the REST table) so 7.7 is reachable. Added migration `0008` with a unique index on `draft_responses(requirement_id)`: one draft per requirement, versions hold history. Task 11.1's migration for optimistic locking must use `0009`.
+- **Retries:** the Vertex adapter already retries rate-limit/timeout errors (3 attempts), so the generator does not wrap them again. A provider error after those attempts yields a FAILED draft.
+- **Suggested compliance is stored on the draft only**; `requirements.compliance_status` is not changed (Req 10.4 audit applies when a Consultant sets it, task 12).
+- **Batch job** snapshots the Requirement ids without a draft at submit time; items skip a Requirement that has gained a draft (a FAILED draft counts as having one, retry is manual). A failed LLM call for one item saves a FAILED draft and the job carries on.
+- **Claim removal is string based.** The prompt asks for claim text word for word in the answer; a claim that is not found verbatim is listed as unsupported but cannot be cut from the answer.
+- The `/requirements/{id}/draft` and `/drafts/{id}/refine` routes do the project-member check inside the route (no `project_id` in the path), reusing `deps._deny`.
+
+## Task 11 (review workflow and citations)
+- **Optimistic locking uses the expected current version id** (design.md), so no `version` column was added; migration `0009` is for citations instead. Edit, restore and citation removal return 409 with `latest_version_id`. `expected_version_id` is required for edit and restore and optional for submit, approve and reject (omitted: the version read in the same request is used, which still blocks a concurrent write).
+- **Migration 0009 drops the foreign key `citations.passage_id -> passages`** and adds `citations.document_id`. Without it, deleting or replacing a document cascade-deleted the Citation and the "deleted document" warning (8.3, Property 18) could not be shown. Citations now outlive their Passage. A replaced document version (same document, new Passages) leaves the old Citation pointing at a missing Passage; the warning stays off because the document is still ACTIVE, and the citation view says the passage is no longer available.
+- **Editing an IN_REVIEW draft leaves it IN_REVIEW.** design.md only lists edits of APPROVED and REJECTED drafts. Because approve takes the expected version id, a Reviewer can be stopped from approving text they did not see. Confirm whether an edit during review should return the draft to DRAFT.
+- **Approving clears `needs_review`** (set when a Citation is removed, 8.4). Not in the spec; confirm.
+- **Removing a Citation does not change the draft status**, only sets `needs_review` (8.4 says nothing more).
+- **Restoring a version appends a copy of its text** (history stays append-only); it does not restore the Citations of that time.
+- **Extra routes** (not in the REST table): `GET /drafts/{id}`, `GET /drafts/{id}/versions`, `POST /drafts/{id}/restore|submit|reject`, `DELETE /drafts/{id}/citations/{citation_id}`, `PUT /projects/{id}/requirements/{id}/assignee`, and `?assignee_id=` on the requirement list. `PATCH /drafts/{id}` edits text only. `GET /citations/{id}` takes the Citation id, not the Passage id.
+- **No source document link in the citation view:** original knowledge files are not stored (see the earlier gap), so it returns document id, name, status and effective date. When the access rule denies the user, the passage text is hidden (hook unchanged, req 6.6 still open).
+- **Comments:** any role may comment (permission table, `COMMENT_DRAFT`), although 9.3 names the Reviewer. Comment author name is looked up from the user at read time.
+- **Assignee** is any platform user (422 if unknown); it need not be a project member. Assigning is audited (`REQUIREMENT_ASSIGNED`) and does not set `user_edited`. Only the id is returned, no display name.
+- Audit action names added: `DRAFT_EDITED`, `DRAFT_RESTORED`, `DRAFT_SUBMITTED`, `DRAFT_APPROVED`, `DRAFT_REJECTED`, `DRAFT_COMMENTED`, `CITATION_REMOVED`, `REQUIREMENT_ASSIGNED`.

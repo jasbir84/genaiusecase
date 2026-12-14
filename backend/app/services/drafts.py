@@ -54,6 +54,31 @@ class DraftVersion:
     edit_distance: float | None = None
 
 
+@dataclass(frozen=True)
+class Citation:
+    """``document_id`` is kept after the Passage or its document is deleted (Req 8.3)."""
+    id: UUID
+    draft_id: UUID
+    passage_id: UUID
+    document_id: UUID | None
+
+
+@dataclass(frozen=True)
+class Comment:
+    id: UUID
+    draft_id: UUID
+    author_id: UUID
+    text: str
+    created_at: datetime
+
+
+class VersionConflict(Exception):
+    """The draft's current version is not the one the caller expected (HTTP 409)."""
+    def __init__(self, latest_version_id: UUID | None) -> None:
+        super().__init__("the draft was changed by someone else")
+        self.latest_version_id = latest_version_id
+
+
 class DraftRepository(Protocol):
     def get(self, draft_id: UUID) -> DraftResponse | None: ...
 
@@ -66,3 +91,13 @@ class DraftRepository(Protocol):
         """Insert or update the draft and its citations (``draft.citation_ids``) in one
         transaction. A ``version`` is appended and must be the draft's ``current_version_id``.
         Earlier versions are never changed."""
+    def save_checked(self, draft: DraftResponse, version: DraftVersion | None,
+                     expected_version_id: UUID | None) -> None:
+        """Like ``save``, but raises ``VersionConflict`` unless the stored draft's
+        ``current_version_id`` equals ``expected_version_id`` (optimistic lock, checked and
+        written in one transaction)."""
+    def list_citations(self, draft_id: UUID) -> list[Citation]: ...
+    def get_citation(self, citation_id: UUID) -> Citation | None: ...
+    def add_comment(self, comment: Comment) -> None: ...
+    def list_comments(self, draft_id: UUID) -> list[Comment]:
+        """Oldest first."""

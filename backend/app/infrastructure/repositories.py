@@ -19,7 +19,8 @@ from psycopg.types.json import Jsonb
 from app.services.access_control import Role, User
 from app.services.audit import AuditEntry, AuditFilter, matches
 from app.services.drafts import (
-    ComplianceStatus, Confidence, DraftResponse, DraftStatus, DraftVersion,
+    Citation, Comment, ComplianceStatus, Confidence, DraftResponse, DraftStatus, DraftVersion,
+    VersionConflict,
 )
 from app.services.knowledge import (
     CandidateFilters, DocCategory, DocStatus, HashConflict, KnowledgeDocument, Passage, query_words,
@@ -188,6 +189,8 @@ class InMemoryKnowledgeRepository:
     def passages_for(self, doc_id: UUID) -> list[Passage]:
         return list(self.passages.get(doc_id, []))
 
+    def get_passage(self, passage_id: UUID) -> Passage | None:
+        return next((p for ps in self.passages.values() for p in ps if p.id == passage_id), None)
     def all_passages(self) -> list[Passage]:
         return [p for ps in self.passages.values() for p in ps]
     def _active(self, filters: CandidateFilters):
@@ -539,6 +542,11 @@ class PostgresKnowledgeRepository:
             cur = conn.execute("DELETE FROM knowledge_documents WHERE id = %s", (doc_id,))
             return cur.rowcount > 0
 
+    def get_passage(self, passage_id: UUID) -> Passage | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            r = conn.execute("SELECT id, document_id, text, location FROM passages WHERE id = %s",
+                             (passage_id,)).fetchone()
+        return None if r is None else Passage(r["id"], r["document_id"], r["text"], r["location"])
     def passages_for(self, doc_id: UUID) -> list[Passage]:
         with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
             rows = conn.execute(
@@ -699,25 +707,46 @@ class PostgresJobRepository:
 
 
 class InMemoryDraftRepository:
-    def __init__(self) -> None:
+    """``knowledge`` (an InMemoryKnowledgeRepository) lets a new Citation record its document id."""
+    def __init__(self, knowledge=None) -> None:
+        self.knowledge = knowledge
         self.drafts: dict[UUID, DraftResponse] = {}
         self.versions: dict[UUID, list[DraftVersion]] = {}
-
+        self.citations: dict[UUID, list[Citation]] = {}
+        self.comments: dict[UUID, list[Comment]] = {}
     def get(self, draft_id: UUID) -> DraftResponse | None:
         return self.drafts.get(draft_id)
-
     def get_for_requirement(self, requirement_id: UUID) -> DraftResponse | None:
         return next((d for d in self.drafts.values() if d.requirement_id == requirement_id), None)
-
     def list_versions(self, draft_id: UUID) -> list[DraftVersion]:
         return list(self.versions.get(draft_id, []))
-
     def save(self, draft: DraftResponse, version: DraftVersion | None) -> None:
         if version is not None:
             self.versions.setdefault(draft.id, []).append(version)
         self.drafts[draft.id] = draft
-
-
+        old = {c.passage_id: c for c in self.citations.get(draft.id, [])}
+        out = []
+        for pid in dict.fromkeys(draft.citation_ids):
+            if pid in old:
+                out.append(old[pid])
+                continue
+            p = self.knowledge.get_passage(pid) if self.knowledge is not None else None
+            out.append(Citation(uuid4(), draft.id, pid, None if p is None else p.document_id))
+        self.citations[draft.id] = out
+    def save_checked(self, draft, version, expected_version_id) -> None:
+        current = self.drafts.get(draft.id)
+        latest = None if current is None else current.current_version_id
+        if latest != expected_version_id:
+            raise VersionConflict(latest)
+        self.save(draft, version)
+    def list_citations(self, draft_id: UUID) -> list[Citation]:
+        return list(self.citations.get(draft_id, []))
+    def get_citation(self, citation_id: UUID) -> Citation | None:
+        return next((c for cs in self.citations.values() for c in cs if c.id == citation_id), None)
+    def add_comment(self, comment: Comment) -> None:
+        self.comments.setdefault(comment.draft_id, []).append(comment)
+    def list_comments(self, draft_id: UUID) -> list[Comment]:
+        return list(self.comments.get(draft_id, []))
 _DRAFT_COLS = ("d.id, d.requirement_id, d.status, d.current_version_id, d.confidence, "
                "d.suggested_compliance, d.unsupported_claims, d.needs_review, d.rating, "
                "coalesce(v.text, '') AS text, "
@@ -759,30 +788,65 @@ class PostgresDraftRepository:
         return [DraftVersion(**r) for r in rows]
 
     def save(self, draft: DraftResponse, version: DraftVersion | None) -> None:
-        """One transaction. ``current_version_id`` is a deferred foreign key, so the draft row can
-        be written before its version."""
         with psycopg.connect(self.conninfo) as conn:
+            self._write(conn, draft, version)
+    def save_checked(self, draft: DraftResponse, version: DraftVersion | None,
+                     expected_version_id: UUID | None) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            row = conn.execute("SELECT current_version_id FROM draft_responses WHERE id = %s "
+                               "FOR UPDATE", (draft.id,)).fetchone()
+            latest = None if row is None else row[0]
+            if latest != expected_version_id:
+                raise VersionConflict(latest)
+            self._write(conn, draft, version)
+    @staticmethod
+    def _write(conn, draft: DraftResponse, version: DraftVersion | None) -> None:
+        """One transaction. ``current_version_id`` is a deferred foreign key, so the draft row can
+        be written before its version. A Citation that is kept keeps its row (and document id)."""
+        conn.execute(
+            "INSERT INTO draft_responses (id, requirement_id, status, current_version_id, "
+            "confidence, suggested_compliance, unsupported_claims, needs_review, rating) "
+            "VALUES (%s,%s,%s::draft_status,%s,%s::confidence,%s::compliance_status,%s,%s,%s) "
+            "ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, "
+            "current_version_id = EXCLUDED.current_version_id, "
+            "confidence = EXCLUDED.confidence, "
+            "suggested_compliance = EXCLUDED.suggested_compliance, "
+            "unsupported_claims = EXCLUDED.unsupported_claims, "
+            "needs_review = EXCLUDED.needs_review, rating = EXCLUDED.rating",
+            (draft.id, draft.requirement_id, draft.status.value, draft.current_version_id,
+             None if draft.confidence is None else draft.confidence.value,
+             draft.suggested_compliance.value, Jsonb(list(draft.unsupported_claims)),
+             draft.needs_review, draft.rating))
+        if version is not None:
             conn.execute(
-                "INSERT INTO draft_responses (id, requirement_id, status, current_version_id, "
-                "confidence, suggested_compliance, unsupported_claims, needs_review, rating) "
-                "VALUES (%s,%s,%s::draft_status,%s,%s::confidence,%s::compliance_status,%s,%s,%s) "
-                "ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, "
-                "current_version_id = EXCLUDED.current_version_id, "
-                "confidence = EXCLUDED.confidence, "
-                "suggested_compliance = EXCLUDED.suggested_compliance, "
-                "unsupported_claims = EXCLUDED.unsupported_claims, "
-                "needs_review = EXCLUDED.needs_review, rating = EXCLUDED.rating",
-                (draft.id, draft.requirement_id, draft.status.value, draft.current_version_id,
-                 None if draft.confidence is None else draft.confidence.value,
-                 draft.suggested_compliance.value, Jsonb(list(draft.unsupported_claims)),
-                 draft.needs_review, draft.rating))
-            if version is not None:
-                conn.execute(
-                    "INSERT INTO draft_versions (id, draft_id, text, author_id, created_at, "
-                    "model_id, edit_distance) VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
-                    (version.id, version.draft_id, version.text, version.author_id,
-                     version.created_at, version.model_id, version.edit_distance))
-            conn.execute("DELETE FROM citations WHERE draft_id = %s", (draft.id,))
-            for passage_id in draft.citation_ids:
-                conn.execute("INSERT INTO citations (draft_id, passage_id) VALUES (%s,%s)",
-                             (draft.id, passage_id))
+                "INSERT INTO draft_versions (id, draft_id, text, author_id, created_at, "
+                "model_id, edit_distance) VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
+                (version.id, version.draft_id, version.text, version.author_id,
+                 version.created_at, version.model_id, version.edit_distance))
+        conn.execute("DELETE FROM citations WHERE draft_id = %s AND passage_id <> ALL(%s::uuid[])",
+                     (draft.id, list(draft.citation_ids)))
+        for passage_id in dict.fromkeys(draft.citation_ids):
+            conn.execute(
+                "INSERT INTO citations (draft_id, passage_id, document_id) VALUES "
+                "(%s, %s, (SELECT document_id FROM passages WHERE id = %s)) "
+                "ON CONFLICT (draft_id, passage_id) DO NOTHING", (draft.id, passage_id, passage_id))
+    def list_citations(self, draft_id: UUID) -> list[Citation]:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute("SELECT id, draft_id, passage_id, document_id FROM citations "
+                                "WHERE draft_id = %s ORDER BY id", (draft_id,)).fetchall()
+        return [Citation(**r) for r in rows]
+    def get_citation(self, citation_id: UUID) -> Citation | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            r = conn.execute("SELECT id, draft_id, passage_id, document_id FROM citations "
+                             "WHERE id = %s", (citation_id,)).fetchone()
+        return None if r is None else Citation(**r)
+    def add_comment(self, comment: Comment) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute("INSERT INTO comments (id, draft_id, author_id, text, created_at) "
+                         "VALUES (%s,%s,%s,%s,%s)", (comment.id, comment.draft_id,
+                         comment.author_id, comment.text, comment.created_at))
+    def list_comments(self, draft_id: UUID) -> list[Comment]:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute("SELECT id, draft_id, author_id, text, created_at FROM comments "
+                                "WHERE draft_id = %s ORDER BY created_at, id", (draft_id,)).fetchall()
+        return [Comment(**r) for r in rows]
