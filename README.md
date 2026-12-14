@@ -10,7 +10,7 @@ Requires [uv](https://docs.astral.sh/uv/) (it fetches Python 3.12 and the depend
 uv run --project backend pytest backend
 ```
 
-Tests run offline with fake LLM and embedding providers. One database test (`backend/tests/integration/test_schema_db.py`) is skipped unless `TEST_DATABASE_URL` points at a disposable PostgreSQL 16+ database with the pgvector extension installed:
+Tests run offline with fake LLM and embedding providers. The database tests (`backend/tests/integration/*_db.py`: schema, migrations, HNSW and GIN indexes, projects, knowledge base, retrieval) are skipped unless `TEST_DATABASE_URL` points at a disposable PostgreSQL 16+ database with the pgvector extension installed:
 
 ```sh
 TEST_DATABASE_URL=postgresql://localhost/rfp_test uv run --project backend pytest backend
@@ -26,12 +26,15 @@ $B/pg_ctl -D "$D/data" -o "-p $PORT -k $D -c listen_addresses=localhost" -l "$D/
 $B/createdb -h localhost -p $PORT -U postgres rfp_test
 TEST_DATABASE_URL=postgresql://postgres@localhost:$PORT/rfp_test uv run --project backend pytest backend
 ```
+### Knowledge base and retrieval routes
+- `POST /kb/documents`, `GET /kb/documents`, `GET|PUT|DELETE /kb/documents/{id}`, `PATCH /kb/documents/{id}/status`: Administrator only. Formats: PDF, DOCX, PPTX, XLSX, Markdown (PPTX needs `python-pptx`, a backend dependency).
+- `POST /retrieve`: any signed-in user. Body `{query, category?, industry?, technology?, k?}` (k 1 to 10). Returns passages with document name, category, location and a score from 0 to 1, or `message` "No relevant knowledge found." when empty. `notice` is set when only full-text search ran because embeddings were unavailable.
 ## Layout
 
 | Path | Content |
 |---|---|
 | `backend/app/api` | HTTP routes only |
-| `backend/app/services` | One module per component (added in later tasks) |
+| `backend/app/services` | One module per component (added in later tasks). Knowledge base: `knowledge.py` (ingestor, chunking), `knowledge_parser.py` (PPTX and Markdown), `retriever.py` (vector + full-text search, rank fusion) |
 | `backend/app/infrastructure` | Database migration runner, LLM and embedding providers, Cloud Storage client (`object_store.py`), job queue |
 | `backend/migrations` | Ordered SQL migrations (pgvector, HNSW and GIN indexes, `audit_log` grants) |
 | `infra/terraform` | Google Cloud resources |

@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api import audit, health, jobs, knowledge, projects, requirements
+from app.api import audit, health, jobs, knowledge, projects, requirements, retrieval
 from app.config import Settings, get_settings
 from app.infrastructure.oidc import build_token_verifier
 from app.infrastructure.repositories import (
@@ -14,6 +14,7 @@ from app.infrastructure.repositories import (
 from app.infrastructure.object_store import build_object_store
 from app.services.job_wiring import build_job_service
 from app.services.knowledge import build_knowledge_ingestor
+from app.services.retriever import build_retriever
 from app.services.projects import ProjectService
 from app.services.audit import AuditService
 from app.services.extract_job import ProjectSections
@@ -29,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(projects.router)
     app.include_router(requirements.router)
     app.include_router(knowledge.router)
+    app.include_router(retrieval.router)
     # Collaborators are built lazily so importing the app needs no database or identity
     # provider. Tests overwrite these attributes with fakes.
     app.state.settings = settings
@@ -60,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
     )
     app.state.knowledge_ingestor = _Lazy(lambda: build_knowledge_ingestor(_s(app)))
+    app.state.retriever = _Lazy(lambda: build_retriever(_s(app)))
     app.state.token_verifier = _Lazy(lambda: build_token_verifier(_s(app)))
     return app
 

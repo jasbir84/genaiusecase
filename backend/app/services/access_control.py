@@ -69,3 +69,9 @@ def can_access_project(user: User, member_ids: frozenset[UUID] | set[UUID]) -> b
     if not member_ids:
         return True
     return user.role is Role.ADMIN or user.id in member_ids
+def can_access_document(user: User) -> bool:
+    """6.6: whether ``user`` may read the Passages of an ACTIVE knowledge document.
+    The design has no access-scope column ("Passages inherit access scope from their document"
+    without defining a scope), so every authenticated user may read every ACTIVE document. A future
+    scope column changes only this function (the Retriever calls it once per document)."""
+    return isinstance(user, User)

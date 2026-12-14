@@ -112,20 +112,20 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - **Property 10: Version replacement and deletion leave no stale Passages**
     - **Validates: Requirements 5.6, 5.7**
 
-- [ ] 8. Implement knowledge retrieval
-  - [ ] 8.1 Implement the Retriever
+- [x] 8. Implement knowledge retrieval
+  - [x] 8.1 Implement the Retriever
     - Run vector and full-text search with SQL filters for category, industry, technology, document status, and user access, merge with reciprocal rank fusion, apply the relevance threshold, and return up to 10 results with required fields
     - Fall back to full-text only when embeddings are unavailable
     - Add the free-text query endpoint
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 5.8_
-  - [ ]* 8.2 Write property test for retrieval results
+  - [x]* 8.2 Write property test for retrieval results
     - **Property 11: Retrieval results are bounded, ordered, complete, and filtered**
     - **Validates: Requirements 6.1, 6.2, 6.3**
-  - [ ]* 8.3 Write property test for status and access filtering
+  - [x]* 8.3 Write property test for status and access filtering
     - **Property 12: Retrieval respects document status and user access**
     - **Validates: Requirements 5.8, 6.6**
 
-- [ ] 9. Checkpoint: knowledge base and retrieval
+- [x] 9. Checkpoint: knowledge base and retrieval
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 10. Implement response generation

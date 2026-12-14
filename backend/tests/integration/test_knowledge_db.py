@@ -15,7 +15,10 @@ from app.infrastructure.repositories import PostgresKnowledgeRepository
 from app.services.knowledge import (
     DocCategory, DocMeta, DocStatus, DuplicateDocument, KnowledgeIngestor, Passage,
 )
+from app.infrastructure.providers.base import ProviderError
+from app.services.access_control import Role, User
 from app.services.knowledge_parser import KnowledgeParser
+from app.services.retriever import RetrievalFilters, Retriever
 from app.services.rfp_parser import RFPParser, StoredFile
 
 URL = os.environ.get("TEST_DATABASE_URL")
@@ -128,3 +131,34 @@ def test_concurrent_identical_ingest_creates_one_document(ingestor):
     assert len({r.document.id for r in results}) == 1
     assert sum(1 for r in results if not r.duplicate) == 1
     assert count_passages(results[0].document.id) == 1
+
+class DownQuery(FakeEmbeddingProvider):
+    def embed(self, texts, task="document"):
+        if task == "query":
+            raise ProviderError("down")
+        return super().embed(texts, task)
+def test_retriever_on_real_hnsw_and_gin_filters_status_and_fallback(ingestor):
+    user = User(uuid4(), "c@example.com", "C", Role.CONSULTANT)
+    tag = uuid4().hex[:10]  # unique industry so other tests' rows never match the filters
+    word = "zq" + uuid4().hex[:10]
+    a = ingestor.ingest(StoredFile("a.md", md(f"{word} kubernetes autoscaling guide")), CAT,
+                        DocMeta(industry=tag, technology="K8s")).document
+    b = ingestor.ingest(StoredFile("b.md", md(f"{word} oracle backup procedure")),
+                        DocCategory.SECURITY_COMPLIANCE, DocMeta(industry=tag)).document
+    r = Retriever(ingestor.repo, FakeEmbeddingProvider())
+    query = f"{word} kubernetes autoscaling guide"
+    out = r.retrieve(query, user, RetrievalFilters(industry=tag))
+    assert {s.document_id for s in out} == {a.id, b.id}
+    assert [s.score for s in out] == sorted((s.score for s in out), reverse=True)
+    assert all(s.document_name and s.location and 0.0 <= s.score <= 1.0 for s in out)
+    assert {s.document_id for s in r.retrieve(
+        query, user, RetrievalFilters(industry=tag, technology="K8s"))} == {a.id}
+    assert {s.document_id for s in r.retrieve(
+        query, user, RetrievalFilters(industry=tag, category=DocCategory.SECURITY_COMPLIANCE))} == {b.id}
+    ingestor.set_status(a.id, "EXPIRED")
+    assert {s.document_id for s in r.retrieve(query, user, RetrievalFilters(industry=tag))} == {b.id}
+    ingestor.set_status(a.id, "ACTIVE")
+    fb = Retriever(ingestor.repo, DownQuery()).retrieve_with_notice(
+        f"{word} kubernetes", user, RetrievalFilters(industry=tag))
+    assert fb.fallback_used and {s.document_id for s in fb.passages} == {a.id, b.id}
+    assert fb.passages[0].document_id == a.id  # "kubernetes" only matches a

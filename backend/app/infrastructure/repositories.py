@@ -5,6 +5,8 @@ and SELECT on ``audit_log``. ``InMemory*`` classes are the test fakes.
 """
 import dataclasses
 import itertools
+import math
+import re
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -16,7 +18,7 @@ from psycopg.types.json import Jsonb
 from app.services.access_control import Role, User
 from app.services.audit import AuditEntry, AuditFilter, matches
 from app.services.knowledge import (
-    DocCategory, DocStatus, HashConflict, KnowledgeDocument, Passage,
+    CandidateFilters, DocCategory, DocStatus, HashConflict, KnowledgeDocument, Passage, query_words,
 )
 from app.services.projects import Project, ProjectFile
 from app.services.requirements import Requirement, RequirementType
@@ -183,6 +185,33 @@ class InMemoryKnowledgeRepository:
 
     def all_passages(self) -> list[Passage]:
         return [p for ps in self.passages.values() for p in ps]
+    def _active(self, filters: CandidateFilters):
+        for doc in self.documents.values():
+            if (doc.status is DocStatus.ACTIVE
+                    and filters.category in (None, doc.category)
+                    and filters.industry in (None, doc.industry)
+                    and filters.technology in (None, doc.technology)):
+                for p in self.passages.get(doc.id, []):
+                    yield p, doc
+    def vector_candidates(self, embedding: list[float], filters: CandidateFilters, limit: int):
+        def cosine(p: Passage) -> float:
+            a, b = embedding, p.embedding
+            dot = sum(x * y for x, y in zip(a, b))
+            norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+            return dot / norm if norm else 0.0
+        rows = [(cosine(p), p, d) for p, d in self._active(filters) if p.embedding is not None]
+        rows.sort(key=lambda r: (-r[0], str(r[1].id)))
+        return [(p, d) for _, p, d in rows[:limit]]
+    def text_candidates(self, query: str, filters: CandidateFilters, limit: int):
+        words = query_words(query)
+        rows = []
+        for p, d in self._active(filters):
+            have = set(re.findall(r"[A-Za-z0-9]+", p.text.lower()))
+            hits = sum(1 for w in words if w in have)
+            if hits:
+                rows.append((hits, p, d))
+        rows.sort(key=lambda r: (-r[0], str(r[1].id)))
+        return [(p, d) for _, p, d in rows[:limit]]
 
 
 class InMemoryAuditRepository:
@@ -515,6 +544,49 @@ class PostgresKnowledgeRepository:
                 for r in rows]
 
 
+    @staticmethod
+    def _where(filters: CandidateFilters) -> tuple[str, list]:
+        sql, params = "d.status = 'ACTIVE'", []
+        for column, value in (("category", filters.category and filters.category.value),
+                              ("industry", filters.industry), ("technology", filters.technology)):
+            if value is not None:
+                sql += f" AND d.{column} = %s"
+                params.append(value)
+        return sql, params
+    @staticmethod
+    def _pairs(rows: list[dict]) -> list[tuple[Passage, KnowledgeDocument]]:
+        return [(Passage(r["pid"], r["id"], r["text"], r["location"] or ""),
+                 _document({k: r[k] for k in r if k not in ("pid", "text", "location")}))
+                for r in rows]
+    def vector_candidates(self, embedding: list[float], filters: CandidateFilters, limit: int):
+        where, params = self._where(filters)
+        sql = (f"SELECT p.id AS pid, p.text, p.location, "
+               f"{', '.join('d.' + c.strip() for c in _DOC_COLS.split(','))} "
+               "FROM passages p JOIN knowledge_documents d ON d.id = p.document_id "
+               f"WHERE {where} AND p.embedding IS NOT NULL "
+               "ORDER BY p.embedding <=> %s::vector, p.id LIMIT %s")
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn, conn.transaction():
+            try:  # pgvector 0.8+: keep scanning the HNSW index until the filtered LIMIT is filled
+                with conn.transaction():
+                    conn.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")
+            except psycopg.Error:
+                pass
+            rows = conn.execute(sql, (*params, vector_text(embedding), limit)).fetchall()
+        return self._pairs(rows)
+    def text_candidates(self, query: str, filters: CandidateFilters, limit: int):
+        words = query_words(query)
+        if not words:
+            return []
+        where, params = self._where(filters)
+        sql = (f"SELECT p.id AS pid, p.text, p.location, "
+               f"{', '.join('d.' + c.strip() for c in _DOC_COLS.split(','))} "
+               "FROM passages p JOIN knowledge_documents d ON d.id = p.document_id, "
+               "to_tsquery('english', %s) q "
+               f"WHERE {where} AND p.tsv @@ q "
+               "ORDER BY ts_rank_cd(p.tsv, q) DESC, p.id LIMIT %s")
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute(sql, (" | ".join(words), *params, limit)).fetchall()
+        return self._pairs(rows)
 class PostgresAuditRepository:
     def __init__(self, conninfo: str) -> None:
         self.conninfo = conninfo

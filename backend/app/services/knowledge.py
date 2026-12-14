@@ -202,6 +202,15 @@ def chunk_sections(sections: list[Section]) -> list[PassageDraft]:
     return [d for s in sections for d in chunk_section(s)]
 
 
+@dataclass(frozen=True)
+class CandidateFilters:
+    """Exact-match filters, combined with AND (6.3)."""
+    category: DocCategory | None = None
+    industry: str | None = None
+    technology: str | None = None
+def query_words(query: str) -> list[str]:
+    """Lower-case alphanumeric words of a query, without duplicates, in order."""
+    return list(dict.fromkeys(re.findall(r"[A-Za-z0-9]+", query.lower())))
 # Repository ---------------------------------------------------------------------------------------
 class KnowledgeRepository(Protocol):
     def find_by_hash(self, content_hash: str) -> KnowledgeDocument | None:
@@ -229,6 +238,12 @@ class KnowledgeRepository(Protocol):
         """Removes the document and its Passages in one transaction."""
 
     def passages_for(self, doc_id: UUID) -> list[Passage]: ...
+    def vector_candidates(self, embedding: list[float], filters: "CandidateFilters",
+                          limit: int) -> list[tuple[Passage, KnowledgeDocument]]:
+        """Passages of ACTIVE documents matching ``filters``, nearest (cosine) first."""
+    def text_candidates(self, query: str, filters: "CandidateFilters",
+                        limit: int) -> list[tuple[Passage, KnowledgeDocument]]:
+        """Passages of ACTIVE documents matching ``filters`` and any word of ``query``, best first."""
 
 
 def _clean(value: str | None) -> str | None:
