@@ -43,7 +43,7 @@ describe('project detail', () => {
   })
 
   it.each([
-    [413, 'File exceeds 100 MB', /File too large: File exceeds 100 MB/],
+    [413, 'File exceeds 50 MB', /File too large: File exceeds 50 MB/],
     [415, 'Unsupported format', /Unsupported file type: Unsupported format/],
     [422, 'File is password protected', /Upload failed: File is password protected/],
   ])('shows the server reason for upload error %i', async (status, detail, expected) => {
@@ -53,6 +53,15 @@ describe('project detail', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(expected)
   })
 
+  it('rejects a file over 50 MB before upload', async () => {
+    const { calls } = renderApp(P, 'CONSULTANT', base())
+    const input = await screen.findByLabelText(/Upload RFP file/)
+    const big = new File(['x'], 'big.pdf', { type: 'application/pdf' })
+    Object.defineProperty(big, 'size', { value: 51 * 1024 * 1024 })
+    await userEvent.upload(input, big)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/The limit is 50 MB/)
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  })
   it('rejects an unsupported extension before upload', async () => {
     const { calls } = renderApp(P, 'CONSULTANT', base())
     const input = await screen.findByLabelText(/Upload RFP file/)

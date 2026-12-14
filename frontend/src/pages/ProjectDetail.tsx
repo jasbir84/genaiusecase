@@ -10,7 +10,7 @@ import { useAuth } from '../auth/AuthContext'
 import { can } from '../auth/permissions'
 import { rememberProject } from './ProjectList'
 
-export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 export const ACCEPTED = ['.pdf', '.docx', '.xlsx']
 
 function uploadMessage(e: unknown): string {
@@ -80,7 +80,7 @@ export function ProjectDetail() {
       return
     }
     if (f.size > MAX_UPLOAD_BYTES) {
-      setUploadError('File too large. The limit is 100 MB.')
+      setUploadError('File too large. The limit is 50 MB.')
       return
     }
     setBusy(true)
