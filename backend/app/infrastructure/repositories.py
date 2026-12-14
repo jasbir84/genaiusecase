@@ -20,7 +20,7 @@ from app.services.access_control import Role, User
 from app.services.audit import AuditEntry, AuditFilter, matches
 from app.services.drafts import (
     Citation, Comment, ComplianceStatus, Confidence, DraftResponse, DraftStatus, DraftVersion,
-    VersionConflict,
+    QualityRecord, VersionConflict,
 )
 from app.services.knowledge import (
     CandidateFilters, DocCategory, DocStatus, HashConflict, KnowledgeDocument, Passage, query_words,
@@ -750,6 +750,13 @@ class InMemoryDraftRepository:
         if latest != expected_version_id:
             raise VersionConflict(latest)
         self.save(draft, version)
+    def set_rating(self, draft_id: UUID, rating: str) -> None:
+        if draft_id in self.drafts:
+            self.drafts[draft_id] = dataclasses.replace(self.drafts[draft_id], rating=rating)
+    def quality_records(self) -> list[QualityRecord]:
+        return [QualityRecord(d.id, d.status, d.confidence, d.rating,
+                              any((v.edit_distance or 0) > 0 for v in self.versions.get(d.id, [])))
+                for d in self.drafts.values()]
     def list_citations(self, draft_id: UUID) -> list[Citation]:
         return list(self.citations.get(draft_id, []))
     def get_citation(self, citation_id: UUID) -> Citation | None:
@@ -841,6 +848,18 @@ class PostgresDraftRepository:
                 "INSERT INTO citations (draft_id, passage_id, document_id) VALUES "
                 "(%s, %s, (SELECT document_id FROM passages WHERE id = %s)) "
                 "ON CONFLICT (draft_id, passage_id) DO NOTHING", (draft.id, passage_id, passage_id))
+    def set_rating(self, draft_id: UUID, rating: str) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute("UPDATE draft_responses SET rating = %s WHERE id = %s", (rating, draft_id))
+    def quality_records(self) -> list[QualityRecord]:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute(
+                "SELECT d.id, d.status, d.confidence, d.rating, EXISTS (SELECT 1 FROM "
+                "draft_versions v WHERE v.draft_id = d.id AND v.edit_distance > 0) AS edited "
+                "FROM draft_responses d").fetchall()
+        return [QualityRecord(r["id"], DraftStatus(r["status"]),
+                              None if r["confidence"] is None else Confidence(r["confidence"]),
+                              r["rating"], r["edited"]) for r in rows]
     def list_citations(self, draft_id: UUID) -> list[Citation]:
         with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
             rows = conn.execute("SELECT id, draft_id, passage_id, document_id FROM citations "

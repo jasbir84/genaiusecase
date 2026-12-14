@@ -104,3 +104,15 @@ def test_citations_comments_and_optimistic_lock_on_postgres():
     c = Comment(uuid4(), draft_id, uid, "hello", datetime.now(UTC))
     repo.add_comment(c)
     assert repo.list_comments(draft_id) == [c]
+def test_rating_and_quality_records_on_postgres():
+    req = requirement()
+    repo = PostgresDraftRepository(URL)
+    draft = DraftResponse(uuid4(), req.id, DraftStatus.APPROVED, None, Confidence.HIGH)
+    v = DraftVersion(uuid4(), draft.id, "t", None, datetime.now(UTC))
+    repo.save(replace(draft, current_version_id=v.id, text="t"), v)
+    v2 = DraftVersion(uuid4(), draft.id, "u", None, datetime.now(UTC), None, 0.5)
+    repo.save(replace(draft, current_version_id=v2.id, text="u"), v2)
+    repo.set_rating(draft.id, "helpful")
+    rec = next(r for r in repo.quality_records() if r.draft_id == draft.id)
+    assert (rec.status, rec.confidence, rec.rating, rec.edited) == (
+        DraftStatus.APPROVED, Confidence.HIGH, "helpful", True)

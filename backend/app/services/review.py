@@ -20,6 +20,7 @@ from app.services.drafts import (
     Citation, Comment, DraftRepository, DraftResponse, DraftStatus, DraftVersion, VersionConflict,
 )
 from app.services.knowledge import DocStatus, KnowledgeDocument, KnowledgeRepository, Passage
+from app.services.quality import normalized_edit_distance
 from app.services.requirements import Requirement, RequirementRepository
 from app.services.response_generator import DraftError, DraftNotFound
 
@@ -142,7 +143,8 @@ class ReviewService:
                      expected: UUID | None, action: str, **details) -> DraftResponse:
         if draft.status is DraftStatus.FAILED:
             raise DraftError("A failed draft has no text to change; retry the generation")
-        version = DraftVersion(uuid4(), draft.id, text, user.id, datetime.now(UTC))
+        version = DraftVersion(uuid4(), draft.id, text, user.id, datetime.now(UTC),
+                               edit_distance=normalized_edit_distance(draft.text, text))
         new = replace(draft, current_version_id=version.id, text=text,
                       status=status_after_edit(draft.status))
         self._write(new, version, draft.current_version_id if expected is None else expected)

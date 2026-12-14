@@ -197,18 +197,18 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - Record exports in the Audit_Log
     - _Requirements: 11.4, 11.5, 11.6, 11.7, 13.1_
 
-- [ ] 13. Implement quality feedback and reporting
-  - [ ] 13.1 Implement ratings and edit-distance recording
+- [x] 13. Implement quality feedback and reporting
+  - [x] 13.1 Implement ratings and edit-distance recording
     - Save helpful or not helpful ratings, and store the normalized edit distance on each edit
     - _Requirements: 15.1, 15.2_
-  - [ ]* 13.2 Write property test for edit distance
+  - [x]* 13.2 Write property test for edit distance
     - **Property 27: Edit distance is a bounded metric**
     - **Validates: Requirements 15.2**
-  - [ ] 13.3 Implement the quality report and evaluation run
+  - [x] 13.3 Implement the quality report and evaluation run
     - Report helpful rate, unedited approval rate, and confidence distribution, and run evaluation sets reporting retrieval hit rate and answer similarity
     - Add generation audit entries with Requirement ID, Passage IDs, and model identifier
     - _Requirements: 13.2, 15.3, 15.4_
-  - [ ]* 13.4 Write property test for the quality report
+  - [x]* 13.4 Write property test for the quality report
     - **Property 28: Quality report equals aggregates over raw data**
     - **Validates: Requirements 15.3**
 

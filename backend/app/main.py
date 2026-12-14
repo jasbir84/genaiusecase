@@ -1,7 +1,8 @@
 from fastapi import FastAPI
 
-from app.api import audit, drafts, health, jobs, knowledge, projects, proposals, requirements, retrieval, review
+from app.api import audit, drafts, health, jobs, knowledge, projects, proposals, quality, requirements, retrieval, review
 from app.config import Settings, get_settings
+from app.infrastructure.providers import build_embedding_provider
 from app.infrastructure.oidc import build_token_verifier
 from app.infrastructure.repositories import (
     PostgresAuditRepository,
@@ -27,6 +28,7 @@ from app.services.compliance import ComplianceService
 from app.services.proposal import (
     LibreOfficeConverter, ProposalAssembler, ProposalService, TemplateService, build_summary_writer,
 )
+from app.services.quality import QualityService
 from app.services.requirements import RequirementService
 from app.services.review import ReviewService
 from app.services.summary import SummaryService
@@ -44,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(drafts.router)
     app.include_router(review.router)
     app.include_router(proposals.router)
+    app.include_router(quality.router)
     # Collaborators are built lazily so importing the app needs no database or identity
     # provider. Tests overwrite these attributes with fakes.
     app.state.settings = settings
@@ -75,6 +78,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.review_service = _Lazy(
         lambda: ReviewService(app.state.draft_repository, app.state.requirement_repository,
                               app.state.knowledge_repository, app.state.audit_service))
+    app.state.quality_service = _Lazy(
+        lambda: QualityService(
+            app.state.draft_repository, app.state.requirement_repository,
+            app.state.response_generator, build_embedding_provider(_s(app)),
+            app.state.audit_service))
     app.state.template_repository = _Lazy(
         lambda: PostgresTemplateRepository(_s(app).database_url))
     app.state.proposal_repository = _Lazy(

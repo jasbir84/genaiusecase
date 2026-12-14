@@ -72,6 +72,17 @@ class Comment:
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class QualityRecord:
+    """Raw per-draft data for the quality report (Req 15.3). ``edited`` is True when any version
+    has a recorded edit distance above 0."""
+    draft_id: UUID
+    status: DraftStatus
+    confidence: Confidence | None
+    rating: str | None
+    edited: bool
+
+
 class VersionConflict(Exception):
     """The draft's current version is not the one the caller expected (HTTP 409)."""
     def __init__(self, latest_version_id: UUID | None) -> None:
@@ -96,6 +107,12 @@ class DraftRepository(Protocol):
         """Like ``save``, but raises ``VersionConflict`` unless the stored draft's
         ``current_version_id`` equals ``expected_version_id`` (optimistic lock, checked and
         written in one transaction)."""
+    def set_rating(self, draft_id: UUID, rating: str) -> None:
+        """Change only ``rating`` ("helpful" or "not_helpful"); does not touch versions."""
+
+    def quality_records(self) -> list[QualityRecord]:
+        """One record per draft, for the quality report."""
+
     def list_citations(self, draft_id: UUID) -> list[Citation]: ...
     def get_citation(self, citation_id: UUID) -> Citation | None: ...
     def add_comment(self, comment: Comment) -> None: ...
