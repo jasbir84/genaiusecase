@@ -4,10 +4,12 @@ from uuid import UUID
 
 from app.config import Settings
 from app.services.extract_job import build_extract_handler
+from app.services.generate_job import build_generate_handler
 from app.services.jobs import JobService
 from app.services.parse_job import build_parse_handler
 from app.services.projects import PARSE_JOB
 from app.services.requirements import EXTRACT_JOB
+from app.services.response_generator import GENERATE_JOB
 
 
 def extraction_after_parse(jobs: JobService):
@@ -27,6 +29,7 @@ def build_job_service(settings: Settings) -> JobService:
     from app.infrastructure.repositories import PostgresJobRepository
     parse = build_parse_handler(settings)
     jobs = JobService(PostgresJobRepository(settings.database_url), CloudTasksJobQueue(settings),
-                      {PARSE_JOB: parse, EXTRACT_JOB: build_extract_handler(settings)})
+                      {PARSE_JOB: parse, EXTRACT_JOB: build_extract_handler(settings),
+                       GENERATE_JOB: build_generate_handler(settings)})
     parse.on_parsed = extraction_after_parse(jobs)
     return jobs

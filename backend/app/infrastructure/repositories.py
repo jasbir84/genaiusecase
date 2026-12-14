@@ -18,6 +18,9 @@ from psycopg.types.json import Jsonb
 
 from app.services.access_control import Role, User
 from app.services.audit import AuditEntry, AuditFilter, matches
+from app.services.drafts import (
+    ComplianceStatus, Confidence, DraftResponse, DraftStatus, DraftVersion,
+)
 from app.services.knowledge import (
     CandidateFilters, DocCategory, DocStatus, HashConflict, KnowledgeDocument, Passage, query_words,
 )
@@ -693,3 +696,93 @@ class PostgresJobRepository:
             f"RETURNING {_JOB_COLS}",
             (job_id, stale_before),
         )
+
+
+class InMemoryDraftRepository:
+    def __init__(self) -> None:
+        self.drafts: dict[UUID, DraftResponse] = {}
+        self.versions: dict[UUID, list[DraftVersion]] = {}
+
+    def get(self, draft_id: UUID) -> DraftResponse | None:
+        return self.drafts.get(draft_id)
+
+    def get_for_requirement(self, requirement_id: UUID) -> DraftResponse | None:
+        return next((d for d in self.drafts.values() if d.requirement_id == requirement_id), None)
+
+    def list_versions(self, draft_id: UUID) -> list[DraftVersion]:
+        return list(self.versions.get(draft_id, []))
+
+    def save(self, draft: DraftResponse, version: DraftVersion | None) -> None:
+        if version is not None:
+            self.versions.setdefault(draft.id, []).append(version)
+        self.drafts[draft.id] = draft
+
+
+_DRAFT_COLS = ("d.id, d.requirement_id, d.status, d.current_version_id, d.confidence, "
+               "d.suggested_compliance, d.unsupported_claims, d.needs_review, d.rating, "
+               "coalesce(v.text, '') AS text, "
+               "coalesce((SELECT array_agg(c.passage_id ORDER BY c.id) FROM citations c "
+               "WHERE c.draft_id = d.id), '{}') AS citation_ids")
+_DRAFT_FROM = ("FROM draft_responses d LEFT JOIN draft_versions v ON v.id = d.current_version_id")
+
+
+def _draft(row: dict) -> DraftResponse:
+    return DraftResponse(
+        row["id"], row["requirement_id"], DraftStatus(row["status"]), row["current_version_id"],
+        None if row["confidence"] is None else Confidence(row["confidence"]),
+        ComplianceStatus(row["suggested_compliance"]), tuple(row["unsupported_claims"]),
+        row["needs_review"], row["rating"], row["text"], tuple(row["citation_ids"]))
+
+
+class PostgresDraftRepository:
+    def __init__(self, conninfo: str) -> None:
+        self.conninfo = conninfo
+
+    def _one(self, where: str, param: UUID) -> DraftResponse | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            row = conn.execute(f"SELECT {_DRAFT_COLS} {_DRAFT_FROM} WHERE {where} "
+                               "ORDER BY d.id LIMIT 1", (param,)).fetchone()
+        return None if row is None else _draft(row)
+
+    def get(self, draft_id: UUID) -> DraftResponse | None:
+        return self._one("d.id = %s", draft_id)
+
+    def get_for_requirement(self, requirement_id: UUID) -> DraftResponse | None:
+        return self._one("d.requirement_id = %s", requirement_id)
+
+    def list_versions(self, draft_id: UUID) -> list[DraftVersion]:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute(
+                "SELECT id, draft_id, text, author_id, created_at, model_id, edit_distance "
+                "FROM draft_versions WHERE draft_id = %s ORDER BY created_at, id",
+                (draft_id,)).fetchall()
+        return [DraftVersion(**r) for r in rows]
+
+    def save(self, draft: DraftResponse, version: DraftVersion | None) -> None:
+        """One transaction. ``current_version_id`` is a deferred foreign key, so the draft row can
+        be written before its version."""
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute(
+                "INSERT INTO draft_responses (id, requirement_id, status, current_version_id, "
+                "confidence, suggested_compliance, unsupported_claims, needs_review, rating) "
+                "VALUES (%s,%s,%s::draft_status,%s,%s::confidence,%s::compliance_status,%s,%s,%s) "
+                "ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, "
+                "current_version_id = EXCLUDED.current_version_id, "
+                "confidence = EXCLUDED.confidence, "
+                "suggested_compliance = EXCLUDED.suggested_compliance, "
+                "unsupported_claims = EXCLUDED.unsupported_claims, "
+                "needs_review = EXCLUDED.needs_review, rating = EXCLUDED.rating",
+                (draft.id, draft.requirement_id, draft.status.value, draft.current_version_id,
+                 None if draft.confidence is None else draft.confidence.value,
+                 draft.suggested_compliance.value, Jsonb(list(draft.unsupported_claims)),
+                 draft.needs_review, draft.rating))
+            if version is not None:
+                conn.execute(
+                    "INSERT INTO draft_versions (id, draft_id, text, author_id, created_at, "
+                    "model_id, edit_distance) VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
+                    (version.id, version.draft_id, version.text, version.author_id,
+                     version.created_at, version.model_id, version.edit_distance))
+            conn.execute("DELETE FROM citations WHERE draft_id = %s", (draft.id,))
+            for passage_id in draft.citation_ids:
+                conn.execute("INSERT INTO citations (draft_id, passage_id) VALUES (%s,%s)",
+                             (draft.id, passage_id))

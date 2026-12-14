@@ -128,24 +128,24 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
 - [x] 9. Checkpoint: knowledge base and retrieval
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 10. Implement response generation
-  - [ ] 10.1 Implement the Response_Generator core
+- [x] 10. Implement response generation
+  - [x] 10.1 Implement the Response_Generator core
     - Build the prompt from the Requirement and Passages, parse structured output, remove invalid Passage IDs, move unsupported claims to `unsupported_claims`, and return the fixed "no supporting knowledge" draft without an LLM call when no Passages are retrieved
     - Apply tone and length options and suggest a compliance status
     - _Requirements: 7.1, 7.2, 7.3, 7.5, 10.3_
-  - [ ]* 10.2 Write property test for citation validation
+  - [x]* 10.2 Write property test for citation validation
     - **Property 13: Generated drafts contain only validated citations**
     - **Validates: Requirements 7.2**
-  - [ ] 10.3 Implement the confidence scoring function
+  - [x] 10.3 Implement the confidence scoring function
     - Use configurable `HIGH_SCORE` and `MEDIUM_SCORE` thresholds and the unsupported-claim count
     - _Requirements: 7.4_
-  - [ ]* 10.4 Write property test for confidence scoring
+  - [x]* 10.4 Write property test for confidence scoring
     - **Property 14: Confidence scoring is total and monotonic**
     - **Validates: Requirements 7.4**
-  - [ ] 10.5 Implement batch generation, refinement, and failure handling
+  - [x] 10.5 Implement batch generation, refinement, and failure handling
     - Generate only for Requirements without drafts as a resumable job, create a new version on refinement, and mark drafts `FAILED` with a retry action on LLM errors
     - _Requirements: 7.6, 7.7, 7.8, 14.4, 14.5_
-  - [ ]* 10.6 Write property test for batch generation
+  - [x]* 10.6 Write property test for batch generation
     - **Property 15: Batch generation fills only the gaps**
     - **Validates: Requirements 7.6**
 
