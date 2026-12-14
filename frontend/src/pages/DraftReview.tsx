@@ -51,14 +51,16 @@ export function DraftReview() {
   useEffect(() => { void loadVersions() }, [draftId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (d) setText(d.text) }, [d?.text, d?.current_version_id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const apply = async (fn: () => Promise<unknown>) => {
+  const apply = async (fn: () => Promise<unknown>): Promise<boolean> => {
     setError(undefined); setConflict(false)
     try {
       await fn()
       await draft.reload()
       await loadVersions()
+      return true
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) { setConflict(true); setError(undefined) } else setError(e)
+      return false
     }
   }
   if (draft.error && !d) return <ErrorBanner error={draft.error} />
@@ -139,7 +141,7 @@ export function DraftReview() {
       <h2>Comments</h2>
       <ul>{d.comments.map((c) => <li key={c.id}><strong>{c.author_name ?? c.author_id}</strong>: {c.text}</li>)}</ul>
       {canComment && (
-        <form aria-label="Add comment" onSubmit={(e) => { e.preventDefault(); void apply(() => drafts.comment(draftId, comment)).then(() => setComment('')) }}>
+        <form aria-label="Add comment" onSubmit={(e) => { e.preventDefault(); void apply(() => drafts.comment(draftId, comment)).then((ok) => { if (ok) setComment('') }) }}>
           <label>Comment <input value={comment} onChange={(e) => setComment(e.target.value)} /></label>
           <button type="submit" disabled={!comment.trim()}>Add comment</button>
         </form>

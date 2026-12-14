@@ -51,7 +51,17 @@ export function ProposalExport() {
             <article key={s.key}>
               <h2>{s.title}</h2>
               {s.note && <p className="notice">{s.note}</p>}
-              <p>{s.text}</p>
+              {s.text && <p>{s.text}</p>}
+              {s.standard_content && <p className="standard-content">{s.standard_content}</p>}
+              {s.responses && (s.responses.length === 0 ? <p>No approved responses.</p> : (
+                <ul>{s.responses.map((r) => <li key={r.requirement_id}><strong>{r.requirement}</strong><p>{r.text}</p></li>)}</ul>
+              ))}
+              {s.rows && (
+                <table>
+                  <thead><tr><th>Requirement</th><th>Mandatory</th><th>Status</th></tr></thead>
+                  <tbody>{s.rows.map((r) => <tr key={r.requirement_id}><td>{r.requirement_text}</td><td>{r.mandatory ? 'Yes' : 'No'}</td><td>{r.compliance_status}</td></tr>)}</tbody>
+                </table>
+              )}
             </article>
           ))}
           <button onClick={summary}>Regenerate executive summary</button>

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderApp } from '../test/utils'
 
 const row = (over = {}) => ({ requirement_id: 'r1', requirement_text: 'Must support SSO', type: 'functional', mandatory: true,
-  compliance_status: 'NON_COMPLIANT', suggested_compliance: 'COMPLIANT', response_status: '', response: '', ...over })
+  compliance_status: 'NON_COMPLIANT', suggested_compliance: 'COMPLIANT', response_status: '', response: '', draft_id: '', ...over })
 const matrix = (rows = [row()], n = 1) => ({ rows, non_compliant_mandatory_count: n })
 const proposal = { id: 'pr1', project_id: 'p1', template_id: null, pending_requirement_ids: ['r1'],
   sections: [{ key: 'executive_summary', title: 'Executive summary', note: '', text: 'Summary text' }] }
@@ -50,6 +50,35 @@ describe('Compliance matrix and dashboard', () => {
   })
 })
 
+describe('Matrix draft links', () => {
+  it('links rows that have a draft and offers generate otherwise', async () => {
+    renderApp('/projects/p1/matrix', 'CONSULTANT', {
+      'GET /projects/p1/matrix': { body: matrix([row({ draft_id: 'd9', response_status: 'DRAFT' }), row({ requirement_id: 'r2', requirement_text: 'Other' })]) },
+      'GET /projects/p1/dashboard': { body: { requirements_total: 2, non_compliant_mandatory_count: 1 } },
+    })
+    const link = await screen.findByRole('link', { name: 'Open draft' })
+    expect(link).toHaveAttribute('href', '/drafts/d9')
+    expect(screen.getAllByRole('button', { name: 'Generate draft' })).toHaveLength(1)
+  })
+})
+describe('Proposal assembly content', () => {
+  it('shows responses, matrix rows and standard content', async () => {
+    const full = { ...proposal, sections: [
+      { key: 'customer_need', title: 'Customer need', note: '', text: 'Need text', standard_content: 'Boilerplate here' },
+      { key: 'responses', title: 'Responses', note: '', text: '', standard_content: '', responses: [{ requirement_id: 'r1', requirement: 'Must support SSO', text: 'We support SAML.' }] },
+      { key: 'compliance_matrix', title: 'Matrix', note: '', text: '', standard_content: '', rows: [row()] },
+    ] }
+    renderApp('/projects/p1/proposal', 'CONSULTANT', {
+      'GET /templates': { body: [] },
+      'POST /projects/p1/proposal': { status: 201, body: full },
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'Assemble proposal' }))
+    expect(await screen.findByText('We support SAML.')).toBeInTheDocument()
+    expect(screen.getByText('Boilerplate here')).toBeInTheDocument()
+    expect(screen.getByText('Must support SSO', { selector: 'td' })).toBeInTheDocument()
+    expect(screen.getByText('NON_COMPLIANT')).toBeInTheDocument()
+  })
+})
 describe('Proposal export', () => {
   const pending = { status: 409, body: { detail: { message: 'pending', requires_confirmation: true, pending: [{ requirement_id: 'r1', text: 'Must support SSO' }] } } }
 

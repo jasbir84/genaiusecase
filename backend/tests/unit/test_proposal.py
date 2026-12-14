@@ -119,6 +119,9 @@ def test_matrix_shows_suggestion_and_approved_response_only():
     assert rows["a"].response == "approved text" and rows["a"].suggested_compliance == "COMPLIANT"
     assert rows["b"].response == "" and rows["b"].response_status == "DRAFT"
     assert rows["a"].compliance_status == rows["b"].compliance_status == "NOT_ASSESSED"
+    assert rows["a"].draft_id == str(env.drafts.get_for_requirement(a.id).id)
+    assert env.compliance.matrix(env.project)[0].draft_id != ""
+    assert env.req("c") and [r for r in env.compliance.matrix(env.project) if r.requirement_text == "c"][0].draft_id == ""
 
 
 # --- 12.2 Property 20 ----------------------------------------------------------------------------

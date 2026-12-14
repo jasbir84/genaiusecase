@@ -15,7 +15,6 @@ export function Matrix() {
   const m = useLoad(() => matrix.get(projectId), [projectId])
   const dash = useLoad(() => matrix.dashboard(projectId), [projectId])
   const [error, setError] = useState<unknown>()
-  const [draftId, setDraftId] = useState('')
   const [message, setMessage] = useState<string>()
 
   const setStatus = async (rid: string, status: string) => {
@@ -30,7 +29,7 @@ export function Matrix() {
       const d = await drafts.generate(rid, 'formal', 'standard')
       navigate(`/drafts/${d.id}`)
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) setMessage('A draft already exists for this requirement. Open it by id below.')
+      if (e instanceof ApiError && e.status === 409) { setMessage('A draft already exists for this requirement. Reloaded the matrix.'); await m.reload() }
       else setError(e)
     }
   }
@@ -47,10 +46,6 @@ export function Matrix() {
       </div>
       <button onClick={exportXlsx}>Export XLSX</button>
       {message && <p role="status">{message}</p>}
-      <form aria-label="Open draft" onSubmit={(e) => { e.preventDefault(); if (draftId.trim()) navigate(`/drafts/${draftId.trim()}`) }}>
-        <label>Draft id <input value={draftId} onChange={(e) => setDraftId(e.target.value)} /></label>
-        <button type="submit">Open draft</button>
-      </form>
       <table>
         <thead><tr><th>Requirement</th><th>Type</th><th>Mandatory</th><th>Status</th><th>Suggested</th><th>Response</th><th /></tr></thead>
         <tbody>
@@ -66,7 +61,9 @@ export function Matrix() {
               </td>
               <td>{r.suggested_compliance}</td>
               <td>{r.response_status || 'No draft'}</td>
-              <td><button onClick={() => generate(r.requirement_id)}>Generate draft</button></td>
+              <td>{r.draft_id
+                ? <Link to={`/drafts/${r.draft_id}`}>Open draft</Link>
+                : <button onClick={() => generate(r.requirement_id)}>Generate draft</button>}</td>
             </tr>
           ))}
         </tbody>

@@ -72,12 +72,16 @@ export interface CitationDetail {
 export type ComplianceStatus = 'COMPLIANT' | 'PARTIAL' | 'NON_COMPLIANT' | 'NOT_ASSESSED'
 export interface MatrixRow {
   requirement_id: string; requirement_text: string; type: string; mandatory: boolean
-  compliance_status: ComplianceStatus | string; suggested_compliance: string; response_status: string; response: string
+  compliance_status: ComplianceStatus | string; suggested_compliance: string; response_status: string; response: string; draft_id: string
 }
 export interface Matrix { rows: MatrixRow[]; non_compliant_mandatory_count: number }
 export interface Dashboard { requirements_total: number; non_compliant_mandatory_count: number }
 export interface Template { id: string; name: string; section_order: string[]; style_ref: string | null; standard_content: Record<string, string> }
-export interface ProposalSection { key: string; title: string; note?: string; text?: string; [k: string]: unknown }
+export interface ProposalResponse { requirement_id: string; requirement: string; text: string }
+export interface ProposalSection {
+  key: string; title: string; note?: string; text?: string; standard_content?: string
+  responses?: ProposalResponse[]; rows?: MatrixRow[]
+}
 export interface Proposal { id: string; project_id: string; template_id: string | null; sections: ProposalSection[]; pending_requirement_ids: string[] }
 export interface PendingItem { requirement_id: string; text: string }
 

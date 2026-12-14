@@ -38,6 +38,7 @@ class MatrixRow:
     suggested_compliance: str = ComplianceStatus.NOT_ASSESSED.value
     response_status: str = ""  # draft status, "" when no draft exists
     response: str = ""  # draft text, only for an APPROVED draft
+    draft_id: str = ""  # id of the Requirement's draft, "" when no draft exists
 
 
 def count_mandatory_not_compliant(rows: list[MatrixRow]) -> int:
@@ -58,7 +59,8 @@ class ComplianceService:
             rows.append(MatrixRow(
                 str(r.id), r.text, r.type.value, r.mandatory, r.compliance_status,
                 d.suggested_compliance.value if d else ComplianceStatus.NOT_ASSESSED.value,
-                d.status.value if d else "", d.text if approved and d else ""))
+                d.status.value if d else "", d.text if approved and d else "",
+                str(d.id) if d else ""))
         return rows
 
     def dashboard_count(self, project_id: UUID) -> int:
