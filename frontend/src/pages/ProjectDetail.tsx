@@ -101,7 +101,9 @@ export function ProjectDetail() {
       {project.data && <p>Customer: {project.data.customer_name}</p>}
       <p>
         <Link to={`/projects/${projectId}/requirements`}>Requirements</Link>{' | '}
-        <Link to={`/projects/${projectId}/summary`}>RFP summary</Link>
+        <Link to={`/projects/${projectId}/summary`}>RFP summary</Link>{' | '}
+        <Link to={`/projects/${projectId}/matrix`}>Compliance matrix</Link>{' | '}
+        <Link to={`/projects/${projectId}/proposal`}>Proposal</Link>
       </p>
       <h2>RFP files</h2>
       {canUpload && (

@@ -1,7 +1,8 @@
-import { del, get, patch, post, put, upload } from './client'
+import { del, download, get, patch, post, put, upload } from './client'
 import type {
   FileOutline, IngestResult, Job, KbDocument, Me, Project, ProjectFile, Requirement,
-  RequirementIn, RetrieveResult, SummaryItem, DocCategory,
+  RequirementIn, RetrieveResult, SummaryItem, DocCategory, Draft, DraftDetail, DraftVersion, CitationDetail,
+  Comment, Tone, Length, Matrix, Dashboard, Template, Proposal, AuditEntry, QualityReport, EvalItemInput, EvaluationReport,
 } from './types'
 
 export const me = () => get<Me>('/me')
@@ -55,4 +56,46 @@ export const kb = {
 export const retrieval = {
   search: (body: { query: string; category?: DocCategory; industry?: string; technology?: string; k?: number }) =>
     post<RetrieveResult>('/retrieve', body),
+}
+
+export const drafts = {
+  generate: (requirementId: string, tone: Tone, length: Length) => post<Draft>(`/requirements/${requirementId}/draft`, { tone, length }),
+  batch: (projectId: string, tone: Tone, length: Length) => post<{ job_id: string; status: string; total: number }>(`/projects/${projectId}/drafts/batch`, { tone, length }),
+  get: (id: string) => get<DraftDetail>(`/drafts/${id}`),
+  versions: (id: string) => get<DraftVersion[]>(`/drafts/${id}/versions`),
+  edit: (id: string, text: string, expected_version_id: string) => patch<DraftDetail>(`/drafts/${id}`, { text, expected_version_id }),
+  restore: (id: string, version_id: string, expected_version_id: string) => post<DraftDetail>(`/drafts/${id}/restore`, { version_id, expected_version_id }),
+  submit: (id: string, expected_version_id?: string) => post<DraftDetail>(`/drafts/${id}/submit`, { expected_version_id }),
+  approve: (id: string, expected_version_id?: string) => post<DraftDetail>(`/drafts/${id}/approve`, { expected_version_id }),
+  reject: (id: string, expected_version_id?: string) => post<DraftDetail>(`/drafts/${id}/reject`, { expected_version_id }),
+  refine: (id: string, instruction: string, tone: Tone, length: Length) => post<Draft>(`/drafts/${id}/refine`, { instruction, tone, length }),
+  comment: (id: string, text: string) => post<Comment>(`/drafts/${id}/comments`, { text }),
+  removeCitation: (id: string, citationId: string) => del<DraftDetail>(`/drafts/${id}/citations/${citationId}`),
+  citation: (citationId: string) => get<CitationDetail>(`/citations/${citationId}`),
+  rate: (id: string, rating: 'helpful' | 'not_helpful') => post<{ draft_id: string; rating: string }>(`/drafts/${id}/rating`, { rating }),
+}
+export const matrix = {
+  get: (p: string) => get<Matrix>(`/projects/${p}/matrix`),
+  dashboard: (p: string) => get<Dashboard>(`/projects/${p}/dashboard`),
+  setStatus: (p: string, rid: string, status: string) => put<Matrix>(`/projects/${p}/requirements/${rid}/compliance`, { status }),
+  xlsx: (p: string) => download(`/projects/${p}/matrix.xlsx`),
+}
+export const proposals = {
+  templates: () => get<Template[]>('/templates'),
+  assemble: (p: string, template_id?: string) => post<Proposal>(`/projects/${p}/proposal`, template_id ? { template_id } : {}),
+  get: (id: string) => get<Proposal>(`/proposals/${id}`),
+  executiveSummary: (id: string) => post<Proposal>(`/proposals/${id}/executive-summary`),
+  export: (id: string, format: 'docx' | 'pdf', confirm_pending: boolean) => download(`/proposals/${id}/export`, { method: 'POST', body: { format, confirm_pending } }),
+}
+export interface AuditQuery { user?: string; action?: string; project?: string; start?: string; end?: string; limit?: number; offset?: number }
+export const audit = {
+  query: (q: AuditQuery) => {
+    const sp = new URLSearchParams()
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') sp.set(k, String(v))
+    return get<AuditEntry[]>(`/audit?${sp.toString()}`)
+  },
+}
+export const quality = {
+  report: () => get<QualityReport>('/quality'),
+  evaluate: (items: EvalItemInput[]) => post<EvaluationReport>('/quality/evaluations', { items }),
 }

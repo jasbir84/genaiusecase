@@ -46,3 +46,54 @@ export interface Passage {
   location: string; score: number; text: string
 }
 export interface RetrieveResult { passages: Passage[]; message: string | null; notice: string | null }
+
+// --- Drafts and review (14.4) ---
+export type Tone = 'formal' | 'technical' | 'persuasive'
+export type Length = 'short' | 'standard' | 'detailed'
+export type Confidence = 'HIGH' | 'MEDIUM' | 'LOW'
+export interface Draft {
+  id: string; requirement_id: string; status: string; text: string; confidence: Confidence | null
+  suggested_compliance: string; unsupported_claims: string[]; citation_passage_ids: string[]
+  needs_review: boolean; can_retry: boolean
+}
+export interface CitationRef { id: string; passage_id: string; document_id: string | null }
+export interface Comment { id: string; author_id: string; author_name: string | null; text: string; created_at: string }
+export interface DraftDetail extends Draft {
+  current_version_id: string | null; citations: CitationRef[]; comments: Comment[]; stale_citation: boolean
+}
+export interface DraftVersion { id: string; text: string; author_id: string | null; created_at: string; model_id: string | null }
+export interface CitationDetail {
+  id: string; draft_id: string; passage_id: string; passage_text: string | null; passage_location: string | null
+  source_document: { id: string; name: string; status: string } | null
+  effective_date: string | null; stale_citation: boolean; message: string | null
+}
+
+// --- Matrix, dashboard, proposal (14.5) ---
+export type ComplianceStatus = 'COMPLIANT' | 'PARTIAL' | 'NON_COMPLIANT' | 'NOT_ASSESSED'
+export interface MatrixRow {
+  requirement_id: string; requirement_text: string; type: string; mandatory: boolean
+  compliance_status: ComplianceStatus | string; suggested_compliance: string; response_status: string; response: string
+}
+export interface Matrix { rows: MatrixRow[]; non_compliant_mandatory_count: number }
+export interface Dashboard { requirements_total: number; non_compliant_mandatory_count: number }
+export interface Template { id: string; name: string; section_order: string[]; style_ref: string | null; standard_content: Record<string, string> }
+export interface ProposalSection { key: string; title: string; note?: string; text?: string; [k: string]: unknown }
+export interface Proposal { id: string; project_id: string; template_id: string | null; sections: ProposalSection[]; pending_requirement_ids: string[] }
+export interface PendingItem { requirement_id: string; text: string }
+
+// --- Audit and quality (14.6) ---
+export interface AuditEntry {
+  id: number; ts: string; actor_id: string | null; action: string
+  target_type: string | null; target_id: string | null; details: Record<string, unknown>
+}
+export interface QualityReport {
+  helpful_rate: number | null; rated_count: number; unedited_approval_rate: number | null; approved_count: number
+  confidence_distribution: Record<string, number>; confidence_rates: Record<string, number | null>; draft_count: number
+}
+export interface EvalItemInput { requirement_text: string; reference_answer: string; source_passage_id: string }
+export interface EvalItemResult {
+  index: number; retrieved_passage_ids: string[]; hit: boolean; answer: string | null; similarity: number | null; model_id: string | null
+}
+export interface EvaluationReport {
+  retrieval_hit_rate: number; answer_similarity: number | null; item_count: number; answered_count: number; items: EvalItemResult[]
+}
