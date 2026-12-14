@@ -6,7 +6,7 @@ Denied calls return HTTP 403 and write an ``ACCESS_DENIED`` audit entry (12.8).
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, Header, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.infrastructure.oidc import InvalidTokenError
@@ -24,12 +24,18 @@ def get_current_user(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     audit: Annotated[AuditService, Depends(get_audit_service)],
+    iap_assertion: Annotated[str | None, Header(alias="X-Goog-IAP-JWT-Assertion")] = None,
 ) -> User:
-    """Authenticate the bearer token and map it to a user with one role (12.1, 12.2)."""
-    if credentials is None:
+    """Authenticate the caller and map it to a user with one role (12.1, 12.2).
+
+    Behind IAP the signed assertion arrives in ``X-Goog-IAP-JWT-Assertion``. A bearer token
+    is also accepted (dev, tests, service callers). The assertion is always verified.
+    """
+    token = iap_assertion or (credentials.credentials if credentials else None)
+    if token is None:
         raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Bearer"})
     try:
-        claims = request.app.state.token_verifier.verify(credentials.credentials)
+        claims = request.app.state.token_verifier.verify(token)
     except InvalidTokenError:
         raise HTTPException(
             401, "Invalid or expired token", headers={"WWW-Authenticate": "Bearer"}

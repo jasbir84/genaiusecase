@@ -27,7 +27,8 @@ function messageOf(detail: unknown, status: number): string {
   return `Request failed (${status})`
 }
 
-// Identity comes from IAP (same-origin cookie). No credentials are stored here.
+// Behind IAP the proxy adds the signed X-Goog-IAP-JWT-Assertion header to same-origin requests and
+// the backend verifies it. No credentials are stored here.
 // VITE_DEV_BEARER_TOKEN is honoured in dev builds only.
 function headers(extra?: Record<string, string>): Record<string, string> {
   const h: Record<string, string> = { ...extra }

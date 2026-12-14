@@ -14,6 +14,10 @@ from app.config import (
 )
 
 
+IAP_ISSUER = "https://cloud.google.com/iap"
+IAP_CERTS_URL = "https://www.gstatic.com/iap/verify/public_key"
+
+
 class InvalidTokenError(Exception):
     """The token is missing, malformed, expired, or not issued for this service."""
 
@@ -52,9 +56,11 @@ class GoogleOIDCTokenVerifier:
         from google.auth.transport import requests as google_requests
         from google.oauth2 import id_token
 
+        # IAP assertions are ES256-signed with IAP's own keys, not Google's default certs.
+        kwargs = {"certs_url": IAP_CERTS_URL} if self.issuer == IAP_ISSUER else {}
         try:
             claims = id_token.verify_token(
-                token, google_requests.Request(), audience=self.audience
+                token, google_requests.Request(), audience=self.audience, **kwargs
             )
         except ValueError as exc:
             raise InvalidTokenError(str(exc)) from exc

@@ -20,3 +20,15 @@ def test_me_returns_current_user():
 def test_me_requires_authentication():
     user = User(uuid4(), "rev@example.com", "rev", Role.REVIEWER)
     assert _client(user).get("/me").status_code == 401
+
+
+def test_me_accepts_iap_assertion_header():
+    user = User(uuid4(), "rev@example.com", "rev", Role.REVIEWER)
+    r = _client(user).get("/me", headers={"X-Goog-IAP-JWT-Assertion": "tok"})
+    assert r.status_code == 200
+    assert r.json()["email"] == user.email
+
+
+def test_me_rejects_invalid_iap_assertion():
+    user = User(uuid4(), "rev@example.com", "rev", Role.REVIEWER)
+    assert _client(user).get("/me", headers={"X-Goog-IAP-JWT-Assertion": "bad"}).status_code == 401
