@@ -213,13 +213,13 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - **Validates: Requirements 15.3**
 
 - [ ] 14. Implement the React frontend
-  - [ ] 14.1 Build the app shell, login, project list, upload, and outline screens
+  - [x] 14.1 Build the app shell, login, project list, upload, and outline screens
     - Show parse status and progress, upload errors, and the section outline
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 2.5, 2.6, 14.4_
-  - [ ] 14.2 Build the Requirements and RFP summary screens
+  - [x] 14.2 Build the Requirements and RFP summary screens
     - Show requirements beside original RFP text, support edit, merge, split, assign, filter, and show "Not found in RFP" items with source links
     - _Requirements: 3.5, 3.6, 4.3, 4.4, 4.5, 9.7_
-  - [ ] 14.3 Build the knowledge base admin and retrieval search screens
+  - [x] 14.3 Build the knowledge base admin and retrieval search screens
     - Add upload with category and metadata, failure reasons, duplicate notices, status changes, filters, and the "no relevant knowledge found" message
     - _Requirements: 5.2, 5.3, 5.4, 5.5, 6.3, 6.5_
   - [ ] 14.4 Build the draft review screen

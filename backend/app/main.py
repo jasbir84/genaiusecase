@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api import audit, drafts, health, jobs, knowledge, projects, proposals, quality, requirements, retrieval, review
+from app.api import audit, drafts, health, jobs, knowledge, me, projects, proposals, quality, requirements, retrieval, review
 from app.config import Settings, get_settings
 from app.infrastructure.providers import build_embedding_provider
 from app.infrastructure.oidc import build_token_verifier
@@ -37,6 +37,7 @@ from app.services.summary import SummaryService
 def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="RFP Analysis & Proposal Platform")
     app.include_router(health.router)
+    app.include_router(me.router)
     app.include_router(audit.router)
     app.include_router(jobs.router)
     app.include_router(projects.router)
