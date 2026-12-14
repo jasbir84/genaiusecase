@@ -68,6 +68,9 @@ class RequirementRepository(Protocol):
                      delete_ids: list[UUID]) -> None:
         """Apply all three in one transaction."""
 
+    def set_compliance_status(self, requirement_id: UUID, status: str) -> None:
+        """Change only ``compliance_status`` (10.4)."""
+
 
 class RequirementNotFound(Exception):
     pass

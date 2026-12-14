@@ -170,29 +170,29 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - **Property 19: Assignee filter returns exactly the matching Requirements**
     - **Validates: Requirements 9.7**
 
-- [ ] 12. Implement compliance matrix and proposal assembly
-  - [ ] 12.1 Implement the Compliance_Matrix and dashboard count
+- [x] 12. Implement compliance matrix and proposal assembly
+  - [x] 12.1 Implement the Compliance_Matrix and dashboard count
     - Create one row per Requirement with default `NOT_ASSESSED`, allow audited status changes, and count mandatory Requirements that are not `COMPLIANT`
     - _Requirements: 10.1, 10.2, 10.4, 10.6_
-  - [ ]* 12.2 Write property test for the matrix
+  - [x]* 12.2 Write property test for the matrix
     - **Property 20: Compliance matrix mirrors the Requirements**
     - **Validates: Requirements 10.1, 10.2, 10.6**
-  - [ ] 12.3 Implement the XLSX matrix export
+  - [x] 12.3 Implement the XLSX matrix export
     - Use `openpyxl` and a reader for round-trip verification
     - _Requirements: 10.5_
-  - [ ]* 12.4 Write property test for the matrix export round trip
+  - [x]* 12.4 Write property test for the matrix export round trip
     - **Property 21: Matrix export round trip**
     - **Validates: Requirements 10.5**
-  - [ ] 12.5 Implement the Proposal_Assembler and templates
+  - [x] 12.5 Implement the Proposal_Assembler and templates
     - Build the required sections, include only `APPROVED` drafts, list the rest as pending, and apply an Administrator-configured template's order, styles, and standard content
     - _Requirements: 11.1, 11.2, 11.3_
-  - [ ]* 12.6 Write property test for approved-only assembly
+  - [x]* 12.6 Write property test for approved-only assembly
     - **Property 22: Proposal includes exactly the approved responses**
     - **Validates: Requirements 11.1, 11.2**
-  - [ ]* 12.7 Write property test for template ordering
+  - [x]* 12.7 Write property test for template ordering
     - **Property 23: Template section order is applied**
     - **Validates: Requirements 11.3**
-  - [ ] 12.8 Implement proposal export and executive summary generation
+  - [x] 12.8 Implement proposal export and executive summary generation
     - Export DOCX with `python-docx` and PDF through headless LibreOffice, require `confirm_pending=true` when pending Requirements exist, and generate the executive summary from the RFP summary and approved drafts only
     - Record exports in the Audit_Log
     - _Requirements: 11.4, 11.5, 11.6, 11.7, 13.1_

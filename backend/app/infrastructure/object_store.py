@@ -58,3 +58,9 @@ def build_object_store(settings: Settings) -> ObjectStore:
     if settings.gcs_rfp_bucket.startswith("REPLACE_WITH"):
         raise ConfigurationError("Set GCS_RFP_BUCKET before storing files.")
     return GcsObjectStore(settings.gcs_rfp_bucket, settings.gcs_kms_key_name)
+
+
+def build_export_object_store(settings: Settings) -> ObjectStore:
+    if settings.gcs_export_bucket.startswith("REPLACE_WITH"):
+        raise ConfigurationError("Set GCS_EXPORT_BUCKET before exporting files.")
+    return GcsObjectStore(settings.gcs_export_bucket, settings.gcs_kms_key_name)

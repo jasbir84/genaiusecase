@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api import audit, drafts, health, jobs, knowledge, projects, requirements, retrieval, review
+from app.api import audit, drafts, health, jobs, knowledge, projects, proposals, requirements, retrieval, review
 from app.config import Settings, get_settings
 from app.infrastructure.oidc import build_token_verifier
 from app.infrastructure.repositories import (
@@ -8,12 +8,14 @@ from app.infrastructure.repositories import (
     PostgresDraftRepository,
     PostgresKnowledgeRepository,
     PostgresProjectRepository,
+    PostgresProposalRepository,
     PostgresRequirementRepository,
     PostgresSectionRepository,
     PostgresSummaryRepository,
+    PostgresTemplateRepository,
     PostgresUserRepository,
 )
-from app.infrastructure.object_store import build_object_store
+from app.infrastructure.object_store import build_export_object_store, build_object_store
 from app.services.job_wiring import build_job_service
 from app.services.knowledge import build_knowledge_ingestor
 from app.services.retriever import build_retriever
@@ -21,6 +23,10 @@ from app.services.projects import ProjectService
 from app.services.audit import AuditService
 from app.services.extract_job import ProjectSections
 from app.services.generate_job import build_generator
+from app.services.compliance import ComplianceService
+from app.services.proposal import (
+    LibreOfficeConverter, ProposalAssembler, ProposalService, TemplateService, build_summary_writer,
+)
 from app.services.requirements import RequirementService
 from app.services.review import ReviewService
 from app.services.summary import SummaryService
@@ -37,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(retrieval.router)
     app.include_router(drafts.router)
     app.include_router(review.router)
+    app.include_router(proposals.router)
     # Collaborators are built lazily so importing the app needs no database or identity
     # provider. Tests overwrite these attributes with fakes.
     app.state.settings = settings
@@ -68,6 +75,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.review_service = _Lazy(
         lambda: ReviewService(app.state.draft_repository, app.state.requirement_repository,
                               app.state.knowledge_repository, app.state.audit_service))
+    app.state.template_repository = _Lazy(
+        lambda: PostgresTemplateRepository(_s(app).database_url))
+    app.state.proposal_repository = _Lazy(
+        lambda: PostgresProposalRepository(_s(app).database_url))
+    app.state.compliance_service = _Lazy(
+        lambda: ComplianceService(app.state.requirement_repository, app.state.draft_repository,
+                                  app.state.audit_service))
+    app.state.template_service = _Lazy(
+        lambda: TemplateService(app.state.template_repository, app.state.audit_service))
+    app.state.proposal_assembler = _Lazy(
+        lambda: ProposalAssembler(
+            app.state.requirement_repository, app.state.draft_repository,
+            app.state.summary_repository, app.state.template_repository,
+            app.state.proposal_repository, app.state.compliance_service,
+            build_summary_writer(_s(app)), app.state.audit_service))
+    app.state.export_store = _Lazy(lambda: build_export_object_store(_s(app)))
+    app.state.pdf_converter = _Lazy(lambda: LibreOfficeConverter(_s(app).libreoffice_binary))
+    app.state.proposal_service = _Lazy(
+        lambda: ProposalService(
+            app.state.proposal_repository, app.state.template_repository,
+            app.state.requirement_repository, app.state.export_store, app.state.pdf_converter,
+            app.state.audit_service,
+            lambda pid: _project_name(app, pid)))
     app.state.object_store = _Lazy(lambda: build_object_store(_s(app)))
     app.state.project_service = _Lazy(
         lambda: ProjectService(
@@ -79,6 +109,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.retriever = _Lazy(lambda: build_retriever(_s(app)))
     app.state.token_verifier = _Lazy(lambda: build_token_verifier(_s(app)))
     return app
+
+
+def _project_name(app: FastAPI, project_id) -> str:
+    project = app.state.project_repository.get_project(project_id)
+    return project.name if project else "Proposal"
 
 
 def _s(app: FastAPI) -> Settings:

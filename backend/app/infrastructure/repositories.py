@@ -26,6 +26,7 @@ from app.services.knowledge import (
     CandidateFilters, DocCategory, DocStatus, HashConflict, KnowledgeDocument, Passage, query_words,
 )
 from app.services.projects import Project, ProjectFile
+from app.services.proposal import ProposalDraft, Template
 from app.services.requirements import Requirement, RequirementType
 from app.services.summary import SummaryItem
 from app.services.rfp_parser import Section
@@ -114,6 +115,11 @@ class InMemoryRequirementRepository:
             self.by_id[r.id] = r
         for i in delete_ids:
             self.by_id.pop(i, None)
+
+    def set_compliance_status(self, requirement_id: UUID, status: str) -> None:
+        if requirement_id in self.by_id:
+            self.by_id[requirement_id] = dataclasses.replace(
+                self.by_id[requirement_id], compliance_status=status)
 class InMemorySummaryRepository:
     def __init__(self) -> None:
         self.items: dict[tuple[UUID, str], SummaryItem] = {}
@@ -415,6 +421,11 @@ class PostgresRequirementRepository:
                      r.user_edited, r.needs_review, r.id))
             if delete_ids:
                 conn.execute("DELETE FROM requirements WHERE id = ANY(%s)", (list(delete_ids),))
+
+    def set_compliance_status(self, requirement_id: UUID, status: str) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute("UPDATE requirements SET compliance_status = %s::compliance_status "
+                         "WHERE id = %s", (status, requirement_id))
 class PostgresSummaryRepository:
     def __init__(self, conninfo: str) -> None:
         self.conninfo = conninfo
@@ -850,3 +861,84 @@ class PostgresDraftRepository:
             rows = conn.execute("SELECT id, draft_id, author_id, text, created_at FROM comments "
                                 "WHERE draft_id = %s ORDER BY created_at, id", (draft_id,)).fetchall()
         return [Comment(**r) for r in rows]
+
+
+class InMemoryTemplateRepository:
+    def __init__(self) -> None:
+        self.by_id: dict[UUID, Template] = {}
+
+    def list_all(self) -> list[Template]:
+        return sorted(self.by_id.values(), key=lambda t: t.name)
+
+    def get(self, template_id: UUID) -> Template | None:
+        return self.by_id.get(template_id)
+
+    def save(self, template: Template) -> None:
+        self.by_id[template.id] = template
+
+
+class InMemoryProposalRepository:
+    def __init__(self) -> None:
+        self.by_id: dict[UUID, ProposalDraft] = {}
+
+    def get(self, proposal_id: UUID) -> ProposalDraft | None:
+        return self.by_id.get(proposal_id)
+
+    def save(self, proposal: ProposalDraft) -> None:
+        self.by_id[proposal.id] = proposal
+
+
+class PostgresTemplateRepository:
+    def __init__(self, conninfo: str) -> None:
+        self.conninfo = conninfo
+
+    @staticmethod
+    def _of(row: dict) -> Template:
+        return Template(row["id"], row["name"], tuple(row["section_order"]), row["style_ref"],
+                        dict(row["standard_content"]))
+
+    def list_all(self) -> list[Template]:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute("SELECT id, name, section_order, style_ref, standard_content "
+                                "FROM templates ORDER BY name, id").fetchall()
+        return [self._of(r) for r in rows]
+
+    def get(self, template_id: UUID) -> Template | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            row = conn.execute("SELECT id, name, section_order, style_ref, standard_content "
+                               "FROM templates WHERE id = %s", (template_id,)).fetchone()
+        return None if row is None else self._of(row)
+
+    def save(self, template: Template) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute(
+                "INSERT INTO templates (id, name, section_order, style_ref, standard_content) "
+                "VALUES (%s,%s,%s,%s,%s) ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, "
+                "section_order = EXCLUDED.section_order, style_ref = EXCLUDED.style_ref, "
+                "standard_content = EXCLUDED.standard_content",
+                (template.id, template.name, Jsonb(list(template.section_order)),
+                 template.style_ref, Jsonb(template.standard_content)))
+
+
+class PostgresProposalRepository:
+    def __init__(self, conninfo: str) -> None:
+        self.conninfo = conninfo
+
+    def get(self, proposal_id: UUID) -> ProposalDraft | None:
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            row = conn.execute(
+                "SELECT id, project_id, template_id, sections, pending_requirement_ids, created_at "
+                "FROM proposal_drafts WHERE id = %s", (proposal_id,)).fetchone()
+        return None if row is None else ProposalDraft(
+            row["id"], row["project_id"], row["template_id"], row["sections"],
+            row["pending_requirement_ids"], row["created_at"])
+
+    def save(self, proposal: ProposalDraft) -> None:
+        with psycopg.connect(self.conninfo) as conn:
+            conn.execute(
+                "INSERT INTO proposal_drafts (id, project_id, template_id, sections, "
+                "pending_requirement_ids, created_at) VALUES (%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT (id) DO UPDATE SET sections = EXCLUDED.sections, "
+                "pending_requirement_ids = EXCLUDED.pending_requirement_ids",
+                (proposal.id, proposal.project_id, proposal.template_id, Jsonb(proposal.sections),
+                 Jsonb(proposal.pending_requirement_ids), proposal.created_at))
