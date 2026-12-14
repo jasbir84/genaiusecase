@@ -5,6 +5,7 @@ and SELECT on ``audit_log``. ``InMemory*`` classes are the test fakes.
 """
 import dataclasses
 import itertools
+import logging
 import math
 import re
 from datetime import UTC, datetime
@@ -26,6 +27,7 @@ from app.services.summary import SummaryItem
 from app.services.rfp_parser import Section
 
 
+logger = logging.getLogger(__name__)
 class InMemoryUserRepository:
     def __init__(self, users: list[User] | None = None) -> None:
         self.by_email = {u.email.lower(): u for u in users or []}
@@ -569,8 +571,8 @@ class PostgresKnowledgeRepository:
             try:  # pgvector 0.8+: keep scanning the HNSW index until the filtered LIMIT is filled
                 with conn.transaction():
                     conn.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")
-            except psycopg.Error:
-                pass
+            except psycopg.Error as exc:  # pgvector < 0.8: filtered queries may return fewer candidates
+                logger.warning("hnsw.iterative_scan unavailable, continuing without it: %s", exc)
             rows = conn.execute(sql, (*params, vector_text(embedding), limit)).fetchall()
         return self._pairs(rows)
     def text_candidates(self, query: str, filters: CandidateFilters, limit: int):

@@ -177,6 +177,10 @@ def test_property_12_retrieval_respects_document_status_and_user_access(docs, qu
     for d in made:
         repo.set_status(d.id, DocStatus.EXPIRED)
     assert retriever.retrieve(query, user) == []
+    # a denying access rule returns nothing even for ACTIVE documents
+    for d in made:
+        repo.set_status(d.id, DocStatus.ACTIVE)
+    assert Retriever(repo, emb, access=lambda u: False).retrieve(query, user) == []
 # API -----------------------------------------------------------------------------------------------
 class Env:
     def __init__(self, embedder=None):
