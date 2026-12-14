@@ -212,7 +212,7 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - **Property 28: Quality report equals aggregates over raw data**
     - **Validates: Requirements 15.3**
 
-- [ ] 14. Implement the React frontend
+- [x] 14. Implement the React frontend
   - [x] 14.1 Build the app shell, login, project list, upload, and outline screens
     - Show parse status and progress, upload errors, and the section outline
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 2.5, 2.6, 14.4_
@@ -222,13 +222,13 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
   - [x] 14.3 Build the knowledge base admin and retrieval search screens
     - Add upload with category and metadata, failure reasons, duplicate notices, status changes, filters, and the "no relevant knowledge found" message
     - _Requirements: 5.2, 5.3, 5.4, 5.5, 6.3, 6.5_
-  - [ ] 14.4 Build the draft review screen
+  - [x] 14.4 Build the draft review screen
     - Show draft, Confidence_Indicator, Citations with passage and effective date, stale and needs-review warnings, version history and restore, comments, approval, and ratings
     - _Requirements: 7.4, 8.1, 8.2, 8.3, 8.4, 9.2, 9.3, 9.4, 9.6, 15.1_
-  - [ ] 14.5 Build the compliance matrix, dashboard, and proposal export screens
+  - [x] 14.5 Build the compliance matrix, dashboard, and proposal export screens
     - Show the mandatory non-compliant count, matrix editing and XLSX export, proposal assembly, and the pending-Requirements warning before DOCX or PDF export
     - _Requirements: 10.4, 10.5, 10.6, 11.4, 11.5, 11.6_
-  - [ ] 14.6 Build the audit log and quality report screens
+  - [x] 14.6 Build the audit log and quality report screens
     - Add audit filters and the quality report, restricted to Administrators
     - _Requirements: 13.3, 15.3_
 
