@@ -243,7 +243,7 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - Check 100-page parse under 3 minutes, retrieval under 3 seconds, one draft under 30 seconds, with 25 concurrent users
     - _Requirements: 14.1, 14.2, 14.3, 14.6_
 
-- [ ] 16. Final checkpoint
+- [x] 16. Final checkpoint
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Task Dependency Graph

@@ -59,6 +59,16 @@ Settings come from environment variables (or `backend/.env`). Nothing is chosen 
 | `CORS_ALLOWED_ORIGINS` | Comma-separated browser origins allowed cross-origin (no `*`). Empty means same-origin only | empty |
 | `PROVIDER_MAX_ATTEMPTS`, `PROVIDER_BACKOFF_BASE_SECONDS` | Retry for rate-limit and timeout errors | `3`, `1.0` |
 
+## Run everything locally
+No Google Cloud call is made by any of these. Placeholders (`REPLACE_WITH_GCP_PROJECT_ID`) stay in files; real values belong in environment variables or the git-ignored `terraform.tfvars`.
+| What | Command |
+|---|---|
+| Backend unit and integration tests | `uv run --project backend pytest backend` (add `TEST_DATABASE_URL` for the database tests, see "Run the database tests"; run the integration files serially) |
+| Database | Throwaway PostgreSQL 18 + pgvector cluster from the script above. Delete it afterwards (`pg_ctl stop`, `rm -rf` the directory) |
+| Frontend | In `frontend/`: `npm ci`, `npm run build`, `npx vitest run` |
+| Playwright flows | In `frontend/`: `npx playwright install chromium`, then `TEST_DATABASE_URL=postgresql://postgres@localhost:$PORT/rfp_e2e npm run test:e2e` (starts the e2e backend and Vite itself) |
+| Locust smoke (Requirement 14) | See `backend/tests/perf/README.md`: start `python -m tests.e2e_server` from `backend/` on a temporary database, then run Locust in a throwaway virtualenv (25 users, 60 s). Smoke level only, with fake providers |
+| Secret scan | Search the tree and history for the project id and key patterns, using the id from your own shell variable: `P=<your project id>; git grep -il "$P" $(git rev-list --all)` and `git log --all -p \| grep -nE 'AKIA[0-9A-Z]{16}\|BEGIN [A-Z ]*PRIVATE KEY\|AIza[0-9A-Za-z_-]{35}\|ghp_[A-Za-z0-9]{30,}'`. Both must print nothing. The pre-commit hook blocks the project id and secrets |
 ## Infrastructure
 
 `infra/terraform` defines Cloud Run (API, worker, migration job), Cloud SQL for PostgreSQL 16 with private IP only, CMEK-encrypted Cloud Storage buckets, Cloud KMS keys, a Cloud Tasks queue, Secret Manager secrets, per-service service accounts, and Artifact Registry. Copy `terraform.tfvars.example` to `terraform.tfvars`, fill in the values and review `terraform plan` before any apply. Nothing has been applied.

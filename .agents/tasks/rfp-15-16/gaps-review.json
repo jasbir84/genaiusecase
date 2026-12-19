@@ -1,0 +1,5 @@
+{"verdict": "APPROVED", "findings": [
+"Stale gap entry (confirmed): gaps.md lists 'Matrix still has no draft_id' as not fixed, but commit 80026d9 added it. Remove or correct that line.",
+"Name visibility to all roles (confirmed): GET /users returns all users' names to Consultants and Reviewers. Product owner should confirm, or restrict to Administrators.",
+"Leftover test assertion (confirmed): 'assert open_p.id' at the end of test_list_projects_returns_only_accessible_projects asserts nothing. Remove it."
+], "reviewDoc": "/Users/jasb5857/genaiusecase/.agents/tasks/rfp-15-16/gaps-review.md"}
