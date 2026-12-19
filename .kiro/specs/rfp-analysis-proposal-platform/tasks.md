@@ -239,7 +239,7 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - _Requirements: 1.2, 2.1, 2.4, 5.1, 6.5, 7.1, 7.3, 7.8, 11.4, 11.5, 11.6, 12.1_
   - [x]* 15.2 Write Playwright end-to-end flows for the main user journey
     - _Requirements: 14.4_
-  - [ ]* 15.3 Write Locust performance tests for the Req 14 targets
+  - [x]* 15.3 Write Locust performance tests for the Req 14 targets
     - Check 100-page parse under 3 minutes, retrieval under 3 seconds, one draft under 30 seconds, with 25 concurrent users
     - _Requirements: 14.1, 14.2, 14.3, 14.6_
 

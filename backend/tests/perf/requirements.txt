@@ -1,0 +1,4 @@
+# Installed only into a throwaway virtualenv (see README.md); Locust is not a runtime dependency.
+locust>=2.29
+httpx>=0.27
+python-docx>=1.2.0
