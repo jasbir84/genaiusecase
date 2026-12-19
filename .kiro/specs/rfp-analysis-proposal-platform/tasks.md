@@ -232,7 +232,7 @@ The plan builds the Python backend first, in dependency order: foundation, uploa
     - Add audit filters and the quality report, restricted to Administrators
     - _Requirements: 13.3, 15.3_
 
-- [ ] 15. Verify end to end
+- [x] 15. Verify end to end
   - [x] 15.1 Write integration tests against PostgreSQL with pgvector and local object storage
     - Cover upload to parse and extraction, ingestion to retrieval, generation to approval, and assembly to DOCX and PDF export using recorded LLM fixtures
     - Cover examples for authentication, ingestion rules, OCR, and the edge cases for empty retrieval, no supporting Passages, LLM failure and retry, and blocked export with pending Requirements
