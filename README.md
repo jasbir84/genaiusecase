@@ -62,3 +62,9 @@ Settings come from environment variables (or `backend/.env`). Nothing is chosen 
 ## Infrastructure
 
 `infra/terraform` defines Cloud Run (API, worker, migration job), Cloud SQL for PostgreSQL 16 with private IP only, CMEK-encrypted Cloud Storage buckets, Cloud KMS keys, a Cloud Tasks queue, Secret Manager secrets, per-service service accounts, and Artifact Registry. Copy `terraform.tfvars.example` to `terraform.tfvars`, fill in the values and review `terraform plan` before any apply. Nothing has been applied.
+### Run the end-to-end flows
+Playwright drives a real browser against the local backend (fake providers, test IAP header). Create the throwaway PostgreSQL cluster as above (database `rfp_e2e`), then from `frontend/`:
+```sh
+npm ci && npx playwright install chromium
+TEST_DATABASE_URL=postgresql://postgres@localhost:$PORT/rfp_e2e npm run test:e2e
+```
