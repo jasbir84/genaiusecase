@@ -16,7 +16,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from app.services.access_control import Role, User
+from app.services.access_control import Role, User, can_access_project
 from app.services.audit import AuditEntry, AuditFilter, matches
 from app.services.drafts import (
     Citation, Comment, ComplianceStatus, Confidence, DraftResponse, DraftStatus, DraftVersion,
@@ -43,6 +43,9 @@ class InMemoryUserRepository:
     def get_by_id(self, user_id: UUID) -> User | None:
         return next((u for u in self.by_email.values() if u.id == user_id), None)
 
+    def list_users(self) -> list[User]:
+        return sorted(self.by_email.values(), key=lambda u: (u.name.lower(), u.email))
+
 
 class InMemoryProjectRepository:
     def __init__(self, members: dict[UUID, set[UUID]] | None = None) -> None:
@@ -60,6 +63,11 @@ class InMemoryProjectRepository:
 
     def get_project(self, project_id: UUID) -> Project | None:
         return self._projects.get(project_id)
+
+    def list_projects(self, user: User) -> list[Project]:
+        return sorted((p for p in self._projects.values()
+                       if can_access_project(user, self.member_ids(p.id))),
+                      key=lambda p: (p.created_at, p.id), reverse=True)
 
     def add_member(self, project_id: UUID, user_id: UUID) -> None:
         self.members.setdefault(project_id, set()).add(user_id)
@@ -263,6 +271,13 @@ class PostgresUserRepository:
             ).fetchone()
         return None if row is None else User(row[0], row[1], row[2], Role(row[3]))
 
+    def list_users(self) -> list[User]:
+        with psycopg.connect(self.conninfo) as conn:
+            rows = conn.execute(
+                "SELECT id, email, name, role FROM users ORDER BY lower(name), email"
+            ).fetchall()
+        return [User(r[0], r[1], r[2], Role(r[3])) for r in rows]
+
 
 class PostgresProjectRepository:
     def __init__(self, conninfo: str) -> None:
@@ -291,6 +306,19 @@ class PostgresProjectRepository:
                 (project_id,),
             ).fetchone()
         return None if row is None else Project(**row)
+
+    def list_projects(self, user: User) -> list[Project]:
+        """Projects the user may open (12.5): all for an Administrator, otherwise those with
+        no member list or with the user as a member."""
+        with psycopg.connect(self.conninfo, row_factory=dict_row) as conn:
+            rows = conn.execute(
+                "SELECT id, name, customer_name, created_by, created_at FROM projects p "
+                "WHERE %(admin)s OR NOT EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id) "
+                "OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = %(uid)s) "
+                "ORDER BY created_at DESC, id",
+                {"admin": user.role is Role.ADMIN, "uid": user.id},
+            ).fetchall()
+        return [Project(**r) for r in rows]
 
     def add_member(self, project_id: UUID, user_id: UUID) -> None:
         with psycopg.connect(self.conninfo) as conn:

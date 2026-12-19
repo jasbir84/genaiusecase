@@ -8,7 +8,6 @@ import { JobProgress } from '../components/JobProgress'
 import { useLoad } from '../components/useAsync'
 import { useAuth } from '../auth/AuthContext'
 import { can } from '../auth/permissions'
-import { rememberProject } from './ProjectList'
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 export const ACCEPTED = ['.pdf', '.docx', '.xlsx']
@@ -61,7 +60,7 @@ function FileRow({ file, onChange }: { file: ProjectFile; onChange: () => void }
 export function ProjectDetail() {
   const { projectId = '' } = useParams()
   const auth = useAuth()
-  const project = useLoad(() => projects.get(projectId).then((p) => { rememberProject(p); return p }), [projectId])
+  const project = useLoad(() => projects.get(projectId), [projectId])
   const files = useLoad(() => projects.files(projectId), [projectId])
   const outline = useLoad(() => projects.outline(projectId), [projectId])
   const [uploadError, setUploadError] = useState<string>()

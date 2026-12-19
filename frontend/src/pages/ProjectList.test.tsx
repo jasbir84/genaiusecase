@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { renderApp } from '../test/utils'
 
 describe('project list', () => {
-  it('creates a project and remembers it', async () => {
+  it('creates a project and opens it', async () => {
     const created = { id: 'p1', name: 'Acme', customer_name: 'Acme Corp', created_by: 'u', created_at: null }
     const { calls } = renderApp('/', 'CONSULTANT', {
+      'GET /projects': { body: [] },
       'POST /projects': { status: 201, body: created },
       'GET /projects/p1': { body: created },
       'GET /projects/p1/files': { body: [] },
@@ -17,6 +18,11 @@ describe('project list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create project' }))
     expect(await screen.findByRole('heading', { name: 'Acme' })).toBeInTheDocument()
     expect(JSON.parse(calls.find((c) => c.method === 'POST')!.init!.body as string)).toEqual({ name: 'Acme', customer_name: 'Acme Corp' })
-    expect(localStorage.getItem('recentProjects')).toContain('p1')
+  })
+  it('lists the projects returned by the server', async () => {
+    const p = (id: string, name: string) => ({ id, name, customer_name: `${name} Corp`, created_by: 'u', created_at: null })
+    renderApp('/', 'CONSULTANT', { 'GET /projects': { body: [p('p1', 'Alpha'), p('p2', 'Beta')] } })
+    expect(await screen.findByRole('link', { name: 'Alpha' })).toHaveAttribute('href', '/projects/p1')
+    expect(screen.getByRole('link', { name: 'Beta' })).toBeInTheDocument()
   })
 })

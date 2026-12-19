@@ -2,7 +2,7 @@ import { del, download, get, patch, post, put, upload } from './client'
 import type {
   FileOutline, IngestResult, Job, KbDocument, Me, Project, ProjectFile, Requirement,
   RequirementIn, RetrieveResult, SummaryItem, DocCategory, Draft, DraftDetail, DraftVersion, CitationDetail,
-  Comment, Tone, Length, Matrix, Dashboard, Template, Proposal, AuditEntry, QualityReport, EvalItemInput, EvaluationReport,
+  Comment, UserSummary, Tone, Length, Matrix, Dashboard, Template, Proposal, AuditEntry, QualityReport, EvalItemInput, EvaluationReport,
 } from './types'
 
 export const me = () => get<Me>('/me')
@@ -12,7 +12,11 @@ export const jobs = {
   resume: (id: string) => post<Job>(`/jobs/${id}/resume`),
 }
 
+export const users = {
+  list: () => get<UserSummary[]>('/users'),
+}
 export const projects = {
+  list: () => get<Project[]>('/projects'),
   create: (name: string, customer_name: string) => post<Project>('/projects', { name, customer_name }),
   get: (id: string) => get<Project>(`/projects/${id}`),
   files: (id: string) => get<ProjectFile[]>(`/projects/${id}/files`),

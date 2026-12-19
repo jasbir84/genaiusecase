@@ -73,6 +73,11 @@ def create_project(body: ProjectIn, user: Annotated[User, Depends(require_action
     return ProjectOut.of(service.create(user.id, body.name.strip(), body.customer_name.strip()))
 
 
+@router.get("/projects", response_model=list[ProjectOut])
+def list_projects(user: CurrentUser, service: Service):
+    """Projects the caller may open (12.5): all for an Administrator, otherwise those without a
+    member list and those where the caller is a member. Newest first."""
+    return [ProjectOut.of(p) for p in service.repo.list_projects(user)]
 @router.get("/projects/{project_id}", response_model=ProjectOut)
 def get_project(project_id: UUID, _: Member, service: Service):
     try:

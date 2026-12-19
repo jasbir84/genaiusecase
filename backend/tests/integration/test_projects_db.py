@@ -110,3 +110,21 @@ def test_requirements_and_summary_in_postgres():
     assert (item.generated_value, item.edited_value, item.source_section_id) == ("x", "mine", sec.id)
     summaries.save_generated([SummaryItem(project.id, "scope", "s", None, sec.id)])
     assert next(i for i in summaries.list_for_project(project.id) if i.key == "scope").generated_value == "s"
+def test_list_projects_and_users_in_postgres():
+    from app.services.access_control import Role, User
+    apply_migrations(URL)
+    ids = {r: uuid4() for r in ("member", "other", "admin")}
+    with psycopg.connect(URL) as conn:
+        for k, role in (("member", "CONSULTANT"), ("other", "REVIEWER"), ("admin", "ADMIN")):
+            conn.execute("INSERT INTO users (id, email, name, role) VALUES (%s, %s, %s, %s)",
+                         (ids[k], f"{ids[k]}@example.com", f"n-{k}", role))
+    repo = PostgresProjectRepository(URL)
+    open_p = repo.create_project("open", "c", ids["admin"])
+    mine = repo.create_project("mine", "c", ids["admin"])
+    repo.add_member(mine.id, ids["member"])
+    as_user = lambda k, role: User(ids[k], "x", "x", role)
+    seen = lambda u: {p.id for p in repo.list_projects(u)}
+    assert {open_p.id, mine.id} <= seen(as_user("member", Role.CONSULTANT))
+    assert open_p.id in seen(as_user("other", Role.REVIEWER)) and mine.id not in seen(as_user("other", Role.REVIEWER))
+    assert {open_p.id, mine.id} <= seen(as_user("admin", Role.ADMIN))
+    assert ids["member"] in {u.id for u in PostgresUserRepository(URL).list_users()}

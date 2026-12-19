@@ -1,6 +1,8 @@
 export type Role = 'CONSULTANT' | 'REVIEWER' | 'ADMIN'
 export interface Me { id: string; email: string; name: string; role: Role }
 
+/** Email and role are returned to Administrators only. */
+export interface UserSummary { id: string; name: string; email?: string; role?: Role }
 export interface Project { id: string; name: string; customer_name: string; created_by: string; created_at: string | null }
 export type ParseStatus = 'PENDING' | 'PARSING' | 'PARSED' | 'FAILED'
 export interface ProjectFile {

@@ -1,25 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { projects } from '../api'
-import type { Project } from '../api/types'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useAuth } from '../auth/AuthContext'
 import { can } from '../auth/permissions'
-
-// The backend has no project list route, so recently opened projects are remembered
-// in the browser (ids and names only).
-const KEY = 'recentProjects'
-export function recentProjects(): Pick<Project, 'id' | 'name' | 'customer_name'>[] {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '[]')
-  } catch {
-    return []
-  }
-}
-export function rememberProject(p: Pick<Project, 'id' | 'name' | 'customer_name'>) {
-  const rest = recentProjects().filter((x) => x.id !== p.id)
-  localStorage.setItem(KEY, JSON.stringify([{ id: p.id, name: p.name, customer_name: p.customer_name }, ...rest].slice(0, 20)))
-}
+import { useLoad } from '../components/useAsync'
 
 export function ProjectList() {
   const auth = useAuth()
@@ -29,13 +14,12 @@ export function ProjectList() {
   const [openId, setOpenId] = useState('')
   const [error, setError] = useState<unknown>()
   const canCreate = auth.status === 'ready' && can(auth.user.role, 'CREATE_PROJECT')
-  const recent = recentProjects()
+  const list = useLoad(() => projects.list(), [])
 
   const create = async (e: FormEvent) => {
     e.preventDefault()
     try {
       const p = await projects.create(name, customer)
-      rememberProject(p)
       nav(`/projects/${p.id}`)
     } catch (err) {
       setError(err)
@@ -45,7 +29,6 @@ export function ProjectList() {
     e.preventDefault()
     try {
       const p = await projects.get(openId.trim())
-      rememberProject(p)
       nav(`/projects/${p.id}`)
     } catch (err) {
       setError(err)
@@ -55,9 +38,10 @@ export function ProjectList() {
     <section>
       <h1>Projects</h1>
       <ErrorBanner error={error} />
-      {recent.length === 0 ? <p>No recent projects.</p> : (
-        <ul>
-          {recent.map((p) => (
+      <ErrorBanner error={list.error} />
+      {list.loading ? <p>Loading projects…</p> : (list.data ?? []).length === 0 ? <p>No projects yet.</p> : (
+        <ul aria-label="Projects">
+          {(list.data ?? []).map((p) => (
             <li key={p.id}><Link to={`/projects/${p.id}`}>{p.name}</Link> – {p.customer_name}</li>
           ))}
         </ul>

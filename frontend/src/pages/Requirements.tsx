@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { requirements } from '../api'
+import { requirements, users } from '../api'
 import type { Requirement, RequirementType } from '../api/types'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { useLoad } from '../components/useAsync'
@@ -23,6 +23,9 @@ export function Requirements() {
   const auth = useAuth()
   const [assigneeFilter, setAssigneeFilter] = useState('')
   const list = useLoad(() => requirements.list(projectId, assigneeFilter.trim() || undefined), [projectId, assigneeFilter])
+  // Names for the assignee fields. A failed lookup only means ids are shown instead.
+  const people = useLoad(() => users.list().catch(() => []), [])
+  const nameOf = (id: string) => people.data?.find((u) => u.id === id)?.name ?? id
   const [typeFilter, setTypeFilter] = useState('')
   const [mandatoryFilter, setMandatoryFilter] = useState('')
   const [reviewOnly, setReviewOnly] = useState(false)
@@ -81,9 +84,12 @@ export function Requirements() {
           </select>
         </label>
         <label><input type="checkbox" checked={reviewOnly} onChange={(e) => setReviewOnly(e.target.checked)} /> Needs review only</label>
-        <label>Assignee id <input value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} /></label>
+        <label>Assignee id <input list="assignee-options" value={assigneeFilter} onChange={(e) => setAssigneeFilter(e.target.value)} /></label>
         {myId && <button type="button" onClick={() => setAssigneeFilter(myId)}>Assigned to me</button>}
       </fieldset>
+      <datalist id="assignee-options">
+        {(people.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+      </datalist>
       {canEdit && (
         <p>
           <button disabled={selected.length < 2} onClick={() => act(() => requirements.merge(projectId, selected))}>
@@ -113,7 +119,7 @@ export function Requirements() {
                 <small>{r.type} · {r.mandatory ? 'Mandatory' : 'Optional'}</small>
                 {r.user_edited && <small> · edited</small>}
                 {r.needs_review && <span className="warn"> Needs review</span>}
-                {r.assignee_id && <small> · assignee {r.assignee_id}</small>}
+                {r.assignee_id && <small> · assignee {nameOf(r.assignee_id)}</small>}
               </div>
               {canEdit && (
                 <div>
@@ -127,7 +133,7 @@ export function Requirements() {
                   <button onClick={() => { setSplitting(r.id); setSplitText('') }}>Split</button>
                   <button onClick={() => act(() => requirements.remove(projectId, r.id))}>Delete</button>
                   <label>Assignee id
-                    <input value={assigning[r.id] ?? ''} onChange={(e) => setAssigning({ ...assigning, [r.id]: e.target.value })} />
+                    <input list="assignee-options" value={assigning[r.id] ?? ''} onChange={(e) => setAssigning({ ...assigning, [r.id]: e.target.value })} />
                   </label>
                   <button onClick={() => setAssigning({ ...assigning, [r.id]: myId })}>Me</button>
                   <button onClick={() => act(() => requirements.assign(projectId, r.id, (assigning[r.id] ?? '').trim() || null))}>Assign</button>

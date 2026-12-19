@@ -29,6 +29,9 @@ TEST_DATABASE_URL=postgresql://postgres@localhost:$PORT/rfp_test uv run --projec
 ### Knowledge base and retrieval routes
 - `POST /kb/documents`, `GET /kb/documents`, `GET|PUT|DELETE /kb/documents/{id}`, `PATCH /kb/documents/{id}/status`: Administrator only. Formats: PDF, DOCX, PPTX, XLSX, Markdown (PPTX needs `python-pptx`, a backend dependency).
 - `POST /retrieve`: any signed-in user. Body `{query, category?, industry?, technology?, k?}` (k 1 to 10). Returns passages with document name, category, location and a score from 0 to 1, or `message` "No relevant knowledge found." when empty. `notice` is set when only full-text search ran because embeddings were unavailable.
+### List routes
+- `GET /projects`: projects the caller may open (Administrators: all).
+- `GET /users`: `id` and `name` for any signed-in user; Administrators also get `email` and `role`.
 ## Layout
 
 | Path | Content |
@@ -53,6 +56,7 @@ Settings come from environment variables (or `backend/.env`). Nothing is chosen 
 | `DATABASE_URL` or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL connection | local `rfp_app` |
 | `GCS_RFP_BUCKET`, `GCS_KMS_KEY_NAME` | Bucket for original RFP files; optional KMS key pinned on each write (the bucket already defaults to the CMEK) | placeholder, unset |
 | `DOCAI_LOCATION`, `DOCAI_LAYOUT_PROCESSOR_ID`, `DOCAI_OCR_PROCESSOR_ID` | Document AI multi-region and the Layout Parser and OCR processors used for PDFs | `eu`, placeholders |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated browser origins allowed cross-origin (no `*`). Empty means same-origin only | empty |
 | `PROVIDER_MAX_ATTEMPTS`, `PROVIDER_BACKOFF_BASE_SECONDS` | Retry for rate-limit and timeout errors | `3`, `1.0` |
 
 ## Infrastructure

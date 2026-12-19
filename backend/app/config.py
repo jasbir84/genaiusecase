@@ -62,10 +62,20 @@ class Settings(BaseSettings):
     provider_max_attempts: int = Field(default=3, ge=1)
     provider_backoff_base_seconds: float = Field(default=1.0, ge=0)
 
+    # Browser origins allowed to call the API cross-origin, comma separated (CORS_ALLOWED_ORIGINS).
+    # Empty (default) means same-origin only: no CORS headers are sent.
+    cors_allowed_origins: str = ""
     # Retrieval and confidence thresholds (design.md: configurable)
     relevance_threshold: float = 0.0
     high_score: float = 0.75
     medium_score: float = 0.5
+
+    @property
+    def cors_origins(self) -> list[str]:
+        origins = [o.strip().rstrip("/") for o in self.cors_allowed_origins.split(",") if o.strip()]
+        if "*" in origins:
+            raise ConfigurationError("CORS_ALLOWED_ORIGINS must list explicit origins, not *.")
+        return origins
 
     @property
     def database_url(self) -> str:

@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import audit, drafts, health, jobs, knowledge, me, projects, proposals, quality, requirements, retrieval, review
 from app.config import Settings, get_settings
@@ -36,6 +37,15 @@ from app.services.summary import SummaryService
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="RFP Analysis & Proposal Platform")
+    origins = _s_of(settings).cors_origins
+    if origins:
+        # Bearer and IAP headers only, so no cookies are shared across origins.
+        app.add_middleware(
+            CORSMiddleware, allow_origins=origins, allow_credentials=False,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+            allow_headers=["Authorization", "Content-Type", "X-Goog-IAP-JWT-Assertion"],
+            expose_headers=["Content-Disposition"],
+        )
     app.include_router(health.router)
     app.include_router(me.router)
     app.include_router(audit.router)
@@ -125,6 +135,8 @@ def _project_name(app: FastAPI, project_id) -> str:
     return project.name if project else "Proposal"
 
 
+def _s_of(settings: Settings | None) -> Settings:
+    return settings or get_settings()
 def _s(app: FastAPI) -> Settings:
     return app.state.settings or get_settings()
 

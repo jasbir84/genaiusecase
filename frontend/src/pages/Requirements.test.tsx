@@ -43,6 +43,13 @@ describe('requirements', () => {
     expect(calls.some((c) => c.path === `${P}/requirements?assignee_id=${user('CONSULTANT').id}`)).toBe(true)
   })
 
+  it('shows the assignee name from the user list', async () => {
+    renderApp(`${P}/requirements`, 'CONSULTANT', {
+      [`GET ${P}/requirements`]: { body: [req('a', { assignee_id: 'u9' })] },
+      'GET /users': { body: [{ id: 'u9', name: 'Ada Lovelace' }] },
+    })
+    expect(await screen.findByText(/assignee Ada Lovelace/)).toBeInTheDocument()
+  })
   it('edits a requirement', async () => {
     const { calls } = renderApp(`${P}/requirements`, 'CONSULTANT', {
       [`GET ${P}/requirements`]: { body: [req('a')] },

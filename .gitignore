@@ -11,3 +11,11 @@ __pycache__/
 .ruff_cache/
 node_modules/
 .env
+.env.*
+!.env.example
+frontend/dist/
+*.tsbuildinfo
+playwright-report/
+test-results/
+blob-report/
+.DS_Store
