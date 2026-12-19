@@ -1,0 +1,46 @@
+{
+  "_note": "Recorded LLM replies, hand-written to match the prompt contracts. No real model was called.",
+  "extraction": {
+    "Overview": [],
+    "Hosting": [
+      {"text": "The vendor shall provide ISO 27001 certified hosting.", "type": "compliance", "mandatory": true}
+    ],
+    "Security": [
+      {"text": "The vendor must encrypt all customer data at rest.", "type": "non_functional", "mandatory": true}
+    ],
+    "Support": [
+      {"text": "The vendor should provide 24/7 telephone support.", "type": "functional", "mandatory": false}
+    ]
+  },
+  "summary": {
+    "objective": {"section_title": "Overview", "value": "Move the customer's workloads to a certified cloud platform."},
+    "scope": {"section_title": "Overview", "value": "Hosting, security and support for 3 years."}
+  },
+  "answers": [
+    {
+      "match": "ISO 27001 certified hosting",
+      "answer": "Our hosting platform holds ISO 27001 certification.",
+      "claims": [{"text": "Our hosting platform holds ISO 27001 certification", "passages": "first"}],
+      "suggested_compliance": "COMPLIANT"
+    },
+    {
+      "match": "encrypt all customer data at rest",
+      "answer": "Customer data is encrypted at rest with AES-256.",
+      "claims": [{"text": "Customer data is encrypted at rest with AES-256", "passages": "first"}],
+      "suggested_compliance": "COMPLIANT"
+    },
+    {
+      "match": "24/7 telephone support",
+      "answer": "A support desk answers calls at all hours.",
+      "claims": [{"text": "A support desk answers calls at all hours", "passages": "first"}],
+      "suggested_compliance": "PARTIAL"
+    },
+    {
+      "match": "quantum teleportation",
+      "answer": "We teleport data between sites.",
+      "claims": [{"text": "We teleport data between sites", "passages": "first"}],
+      "suggested_compliance": "COMPLIANT"
+    }
+  ],
+  "executive_summary": "We propose a certified, encrypted hosting service with round the clock support."
+}

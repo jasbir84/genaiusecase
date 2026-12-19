@@ -1,0 +1,17 @@
+{
+  "_note": "Recorded Document AI layout and OCR output for a 3 page scanned RFP. Page 2 is an image: the layout pass finds no text and OCR reads it. Page 3 is blank: OCR finds nothing.",
+  "layout": [
+    {"number": 1, "blocks": [
+      {"text": "Overview", "kind": "HEADING", "level": 1},
+      {"text": "The customer wants certified cloud hosting for three years.", "kind": "PARAGRAPH"}
+    ]},
+    {"number": 2, "blocks": []},
+    {"number": 3, "blocks": []}
+  ],
+  "ocr": [
+    {"number": 2, "blocks": [
+      {"text": "Hosting", "kind": "HEADING", "level": 1},
+      {"text": "The vendor shall provide ISO 27001 certified hosting.", "kind": "PARAGRAPH"}
+    ]}
+  ]
+}
